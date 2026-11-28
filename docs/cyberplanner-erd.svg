@@ -1,0 +1,342 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="420mm" height="297mm" viewBox="0 0 2400 1700">
+  <title>CyberPlanner database ERD</title>
+  <desc>Entity relationship diagram generated from prisma/schema.prisma. Solid lines are enforced foreign keys. Dashed lines are logical identifier references without database foreign keys.</desc>
+  <defs>
+    <style>
+      .background { fill: url(#sky); }
+      .title { font: 700 44px Arial, sans-serif; fill: #8b2c61; }
+      .subtitle { font: 20px Arial, sans-serif; fill: #80516f; }
+      .group { font: 700 23px Arial, sans-serif; fill: #a03d74; letter-spacing: 3px; }
+      .table { fill: #ffffff; fill-opacity: .97; stroke: #c45e9a; stroke-width: 2; rx: 18; filter: url(#card-shadow); }
+      .header { fill: url(#pink-header); }
+      .header-text { font: 700 20px Arial, sans-serif; fill: #ffffff; }
+      .row { font: 16px "Courier New", monospace; fill: #4a2941; }
+      .key { font-weight: 700; fill: #9f2462; }
+      .fk { font-weight: 700; fill: #6650a4; }
+      .unique { fill: #2f7d66; font-weight: 700; }
+      .line { stroke: #a85788; stroke-width: 3; fill: none; }
+      .logical { stroke: #9b70c9; stroke-width: 3; stroke-dasharray: 12 8; fill: none; }
+      .relation-text { font: 700 15px Arial, sans-serif; fill: #9c4778; paint-order: stroke; stroke: #fff7fb; stroke-width: 6; }
+      .legend { font: 16px Arial, sans-serif; fill: #80516f; }
+      .note { font: 15px Arial, sans-serif; fill: #8a5c78; }
+      .cloud { fill: #ffffff; fill-opacity: .82; stroke: #f3bdd6; stroke-width: 2; }
+      .star { fill: #f5a7c9; }
+      .domain-planner .table { fill: #f2fcf7; stroke: #45a879; }
+      .domain-planner .header { fill: #45a879; }
+      .domain-integration .table { fill: #f0fcff; stroke: #42a9cb; }
+      .domain-integration .header { fill: #42a9cb; }
+      .domain-therapy .table { fill: #f7f1ff; stroke: #9667bd; }
+      .domain-therapy .header { fill: #9667bd; }
+      .domain-gamification .table { fill: #fff8f1; stroke: #dc805f; }
+      .domain-gamification .header { fill: #dc805f; }
+      .domain-quests .table { fill: #fffbee; stroke: #c9a43c; }
+      .domain-quests .header { fill: #c9a43c; }
+      .domain-library .table { fill: #f3f7ff; stroke: #5d86d5; }
+      .domain-library .header { fill: #5d86d5; }
+    </style>
+    <linearGradient id="sky" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff7fb"/>
+      <stop offset=".5" stop-color="#fdeaf3"/>
+      <stop offset="1" stop-color="#f7e8ff"/>
+    </linearGradient>
+    <linearGradient id="pink-header" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#c65391"/>
+      <stop offset="1" stop-color="#df86b1"/>
+    </linearGradient>
+    <filter id="card-shadow" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="5" stdDeviation="6" flood-color="#a34b7b" flood-opacity=".16"/>
+    </filter>
+    <symbol id="cloud-decoration" viewBox="0 0 190 85">
+      <path d="M34 70 C10 70 2 55 11 39 C16 30 25 27 38 29 C43 9 62 4 78 18 C91 0 119 4 126 27 C147 21 170 33 171 52 C190 55 184 79 163 79 H35 Z"/>
+    </symbol>
+    <marker id="one" markerWidth="16" markerHeight="16" refX="8" refY="8" orient="auto">
+      <path d="M 8 0 L 8 16" stroke="#a85788" stroke-width="3"/>
+    </marker>
+    <marker id="many" markerWidth="20" markerHeight="20" refX="18" refY="10" orient="auto">
+      <path d="M 0 10 L 18 1 M 0 10 L 18 10 M 0 10 L 18 19" stroke="#a85788" stroke-width="3" fill="none"/>
+    </marker>
+  </defs>
+
+  <rect class="background" width="2400" height="1700"/>
+  <g aria-hidden="true">
+    <use href="#cloud-decoration" class="cloud" x="1780" y="26" width="330" height="145"/>
+    <use href="#cloud-decoration" class="cloud" x="35" y="1460" width="280" height="120"/>
+    <use href="#cloud-decoration" class="cloud" x="1180" y="1520" width="240" height="105"/>
+    <use href="#cloud-decoration" class="cloud" x="1100" y="100" width="170" height="75"/>
+    <text class="star" x="1880" y="145" font-size="32">✦</text>
+    <text class="star" x="230" y="1390" font-size="24">✦</text>
+    <text class="star" x="1188" y="1540" font-size="20">✦</text>
+  </g>
+  <text class="title" x="60" y="62">CyberPlanner Database ERD</text>
+  <text class="subtitle" x="60" y="94">A little pink roadmap to how CyberPlanner stores its data</text>
+
+  <!-- Relationship lines are behind tables. -->
+  <g class="line">
+    <!-- Routine relationships -->
+    <path d="M 350 355 L 350 470" marker-start="url(#one)" marker-end="url(#many)"/>
+    <path d="M 350 820 L 350 930" marker-start="url(#one)" marker-end="url(#many)"/>
+    <path d="M 900 305 L 900 420 L 560 420 L 560 470" marker-start="url(#one)" marker-end="url(#many)"/>
+    <!-- Therapy relationships -->
+    <path d="M 1450 355 L 1450 470" marker-start="url(#one)" marker-end="url(#many)"/>
+    <path d="M 1930 355 L 1930 420 L 1720 420 L 1720 470" marker-start="url(#one)" marker-end="url(#many)"/>
+    <path d="M 1585 805 L 1585 920" marker-start="url(#one)" marker-end="url(#many)"/>
+    <!-- Library relationship -->
+    <path d="M 2175 1275 L 2175 1390" marker-start="url(#one)" marker-end="url(#many)"/>
+  </g>
+  <g class="logical">
+    <path d="M 650 650 L 600 650 L 600 265 L 560 265"/>
+    <path d="M 1580 1480 L 1620 1480"/>
+  </g>
+  <g class="relation-text">
+    <text x="365" y="430">1 : N</text>
+    <text x="365" y="900">1 : N</text>
+    <text x="915" y="400">1 : N</text>
+    <text x="1465" y="430">1 : N</text>
+    <text x="1770" y="405">1 : N</text>
+    <text x="1600" y="885">1 : N</text>
+    <text x="2190" y="1340">1 : N</text>
+    <text x="575" y="635" fill="#7c3aed">task ID</text>
+    <text x="1582" y="1465" fill="#7c3aed">template ID</text>
+  </g>
+
+  <!-- ROUTINES -->
+  <text class="group" x="60" y="145">PLANNER ROUTINES</text>
+  <g class="domain-planner" transform="translate(60 170)">
+    <rect class="table" width="500" height="185"/>
+    <rect class="header" width="500" height="38"/>
+    <text class="header-text" x="14" y="26">routine_tasks</text>
+    <text class="row" x="14" y="68"><tspan class="key">PK id</tspan> Int</text>
+    <text class="row" x="14" y="94">list String</text>
+    <text class="row" x="14" y="120">title String</text>
+    <text class="row" x="14" y="146">kind String</text>
+    <text class="row" x="14" y="172">points Int</text>
+  </g>
+  <g class="domain-planner" transform="translate(650 170)">
+    <rect class="table" width="500" height="135"/>
+    <rect class="header" width="500" height="38"/>
+    <text class="header-text" x="14" y="26">routine_groups</text>
+    <text class="row" x="14" y="68"><tspan class="key">PK id</tspan> Int</text>
+    <text class="row" x="14" y="94"><tspan class="unique">UQ weekday</tspan> String</text>
+    <text class="row" x="14" y="120">title String • message String</text>
+  </g>
+  <g class="domain-planner" transform="translate(60 470)">
+    <rect class="table" width="500" height="350"/>
+    <rect class="header" width="500" height="38"/>
+    <text class="header-text" x="14" y="26">routine_task_groups</text>
+    <text class="row" x="14" y="70"><tspan class="key">PK task_id</tspan> Int</text>
+    <text class="row" x="14" y="98"><tspan class="key">PK group_id</tspan> Int</text>
+    <text class="row" x="14" y="136"><tspan class="fk">FK task_id → routine_tasks.id</tspan></text>
+    <text class="row" x="14" y="164"><tspan class="fk">FK group_id → routine_groups.id</tspan></text>
+    <text class="row" x="14" y="202">Composite primary key:</text>
+    <text class="row" x="14" y="228">(task_id, group_id)</text>
+    <text class="note" x="14" y="280">Assigns routine tasks to weekly groups.</text>
+    <text class="note" x="14" y="308">Foreign keys cascade on delete.</text>
+  </g>
+  <g class="domain-planner" transform="translate(60 930)">
+    <rect class="table" width="500" height="260"/>
+    <rect class="header" width="500" height="38"/>
+    <text class="header-text" x="14" y="26">routine_task_completions</text>
+    <text class="row" x="14" y="72"><tspan class="key">PK day</tspan> Date</text>
+    <text class="row" x="14" y="100"><tspan class="key">PK task_id</tspan> Int</text>
+    <text class="row" x="14" y="142"><tspan class="fk">FK task_id → routine_tasks.id</tspan></text>
+    <text class="row" x="14" y="184">Composite primary key:</text>
+    <text class="row" x="14" y="212">(day, task_id)</text>
+    <text class="note" x="14" y="245">Delete restricted when referenced.</text>
+  </g>
+  <g class="domain-integration" transform="translate(60 1280)">
+    <rect class="table" width="500" height="160"/>
+    <rect class="header" width="500" height="38"/>
+    <text class="header-text" x="14" y="26">journals</text>
+    <text class="row" x="14" y="72"><tspan class="key">PK id</tspan> Int</text>
+    <text class="row" x="14" y="100"><tspan class="unique">UQ day</tspan> Date</text>
+    <text class="row" x="14" y="128">content String</text>
+  </g>
+
+  <!-- GAMIFICATION -->
+  <text class="group" x="650" y="145">GAMIFICATION</text>
+  <g class="domain-gamification" transform="translate(650 470)">
+    <rect class="table" width="500" height="610"/>
+    <rect class="header" width="500" height="38"/>
+    <text class="header-text" x="14" y="26">achievements</text>
+    <text class="row" x="14" y="70"><tspan class="key">PK id</tspan> String / UUID</text>
+    <text class="row" x="14" y="96">title String • description String</text>
+    <text class="row" x="14" y="122">category String • tier String</text>
+    <text class="row" x="14" y="148">xp Int • target Int • current Int</text>
+    <text class="row" x="14" y="174">icon String • tracking String</text>
+    <text class="row" x="14" y="200">task_id String?</text>
+    <text class="row" x="14" y="226">milestone_interval Int?</text>
+    <text class="row" x="14" y="252">best_streak Int</text>
+    <text class="row" x="14" y="278">last_completed_day Date?</text>
+    <text class="row" x="14" y="304">reward String</text>
+    <text class="row" x="14" y="330">unlocked_at Timestamptz?</text>
+    <text class="row" x="14" y="356">awarded_xp Int</text>
+    <text class="row" x="14" y="382">deleted Boolean</text>
+    <text class="row" x="14" y="408">created_at Timestamptz</text>
+    <text class="note" x="14" y="458">tracking: points, streak, activity_streak</text>
+    <text class="note" x="14" y="486">Streaks use a DATE; unlock events use a</text>
+    <text class="note" x="14" y="514">timestamp. Milestone counters persist here.</text>
+    <text class="note" x="14" y="568">task_id is logical, not a foreign key, because</text>
+    <text class="note" x="14" y="594">achievement IDs also include activity streaks.</text>
+  </g>
+  <g class="domain-gamification" transform="translate(650 1170)">
+    <rect class="table" width="500" height="280"/>
+    <rect class="header" width="500" height="38"/>
+    <text class="header-text" x="14" y="26">point_ledger</text>
+    <text class="row" x="14" y="70"><tspan class="key">PK id</tspan> BigInt</text>
+    <text class="row" x="14" y="96">amount Int • entry_type String</text>
+    <text class="row" x="14" y="122"><tspan class="unique">UQ task_key</tspan> String? (earn only)</text>
+    <text class="row" x="14" y="148">task_date Date?</text>
+    <text class="row" x="14" y="174">reward_id String?</text>
+    <text class="row" x="14" y="200">reward_name String?</text>
+    <text class="row" x="14" y="226">created_at Timestamptz</text>
+    <text class="note" x="14" y="262">Append-only point awards and redemptions.</text>
+  </g>
+  <g class="domain-gamification" transform="translate(650 1475)">
+    <rect class="table" width="500" height="120"/>
+    <rect class="header" width="500" height="38"/>
+    <text class="header-text" x="14" y="26">gamification_state</text>
+    <text class="row" x="14" y="72"><tspan class="key">PK singleton</tspan> Boolean = true</text>
+    <text class="row" x="14" y="100">earned_points Int</text>
+  </g>
+
+  <!-- THERAPY -->
+  <text class="group" x="1240" y="145">THERAPY</text>
+  <g class="domain-therapy" transform="translate(1240 170)">
+    <rect class="table" width="420" height="185"/>
+    <rect class="header" width="420" height="38"/>
+    <text class="header-text" x="14" y="26">therapy_sessions</text>
+    <text class="row" x="14" y="70"><tspan class="key">PK id</tspan> String</text>
+    <text class="row" x="14" y="96">label String • title String</text>
+    <text class="row" x="14" y="122"><tspan class="unique">UQ position</tspan> Int</text>
+  </g>
+  <g class="domain-therapy" transform="translate(1720 170)">
+    <rect class="table" width="420" height="185"/>
+    <rect class="header" width="420" height="38"/>
+    <text class="header-text" x="14" y="26">therapy_exercises</text>
+    <text class="row" x="14" y="70"><tspan class="key">PK id</tspan> String</text>
+    <text class="row" x="14" y="96">name String</text>
+    <text class="row" x="14" y="122">prescription String</text>
+    <text class="row" x="14" y="148">instructions String • purpose String</text>
+  </g>
+  <g class="domain-therapy" transform="translate(1240 470)">
+    <rect class="table" width="690" height="335"/>
+    <rect class="header" width="690" height="38"/>
+    <text class="header-text" x="14" y="26">therapy_session_exercises</text>
+    <text class="row" x="14" y="72"><tspan class="key">PK id</tspan> Int</text>
+    <text class="row" x="14" y="100"><tspan class="fk">FK session_id</tspan> String</text>
+    <text class="row" x="14" y="128"><tspan class="fk">FK exercise_id</tspan> String</text>
+    <text class="row" x="14" y="164">position Int • points Int</text>
+    <text class="row" x="14" y="202"><tspan class="unique">UQ</tspan> (session_id, exercise_id)</text>
+    <text class="row" x="14" y="230"><tspan class="unique">UQ</tspan> (session_id, position)</text>
+    <text class="row" x="14" y="272"><tspan class="fk">session_id → therapy_sessions.id</tspan></text>
+    <text class="row" x="14" y="300"><tspan class="fk">exercise_id → therapy_exercises.id</tspan></text>
+  </g>
+  <g class="domain-therapy" transform="translate(1240 920)">
+    <rect class="table" width="690" height="250"/>
+    <rect class="header" width="690" height="38"/>
+    <text class="header-text" x="14" y="26">therapy_completions</text>
+    <text class="row" x="14" y="72"><tspan class="key">PK id</tspan> Int</text>
+    <text class="row" x="14" y="100">day Date</text>
+    <text class="row" x="14" y="128"><tspan class="fk">FK session_id</tspan> String</text>
+    <text class="row" x="14" y="156"><tspan class="fk">FK exercise_id</tspan> String</text>
+    <text class="row" x="14" y="194"><tspan class="unique">UQ</tspan> (day, session_id, exercise_id)</text>
+    <text class="row" x="14" y="228"><tspan class="fk">FK pair → therapy_session_exercises pair</tspan></text>
+  </g>
+
+  <!-- QUESTS -->
+  <text class="group" x="1240" y="1245">QUESTS &amp; TASK SOURCES</text>
+  <g class="domain-quests" transform="translate(1240 1280)">
+    <rect class="table" width="340" height="280"/>
+    <rect class="header" width="340" height="38"/>
+    <text class="header-text" x="14" y="26">quests</text>
+    <text class="row" x="14" y="70"><tspan class="key">PK id</tspan> String / UUID</text>
+    <text class="row" x="14" y="96">title String</text>
+    <text class="row" x="14" y="122">description String</text>
+    <text class="row" x="14" y="148">kind String • tier String</text>
+    <text class="row" x="14" y="174">points Int • deleted Boolean</text>
+    <text class="row" x="14" y="200"><tspan class="unique">UQ template_id</tspan> String?</text>
+    <text class="row" x="14" y="226">completed_at Timestamptz?</text>
+    <text class="row" x="14" y="252">created_at Timestamptz</text>
+  </g>
+  <g class="domain-quests" transform="translate(1620 1280)">
+    <rect class="table" width="420" height="280"/>
+    <rect class="header" width="420" height="38"/>
+    <text class="header-text" x="14" y="26">quest_templates</text>
+    <text class="row" x="14" y="70"><tspan class="key">PK id</tspan> String</text>
+    <text class="row" x="14" y="96">track String • kind String</text>
+    <text class="row" x="14" y="122">title String</text>
+    <text class="row" x="14" y="148">description String</text>
+    <text class="row" x="14" y="174">tier String • points Int</text>
+    <text class="row" x="14" y="200">position Int</text>
+    <text class="note" x="14" y="244">Referenced by quests.template_id</text>
+    <text class="note" x="14" y="270">without an enforced foreign key.</text>
+  </g>
+  <g class="domain-integration" transform="translate(2050 170)">
+    <rect class="table" width="290" height="180"/>
+    <rect class="header" width="290" height="38"/>
+    <text class="header-text" x="14" y="26">google_connections</text>
+    <text class="row" x="14" y="72"><tspan class="key">PK singleton</tspan> Boolean</text>
+    <text class="row" x="14" y="98">email String</text>
+    <text class="row" x="14" y="124">encrypted_refresh_token</text>
+    <text class="row" x="14" y="146">String</text>
+    <text class="row" x="14" y="168">updated_at Timestamptz</text>
+  </g>
+  <g class="domain-integration" transform="translate(2050 365)">
+    <rect class="table" width="290" height="510"/>
+    <rect class="header" width="290" height="38"/>
+    <text class="header-text" x="14" y="26">external_tasks</text>
+    <text class="row" x="14" y="72"><tspan class="key">PK id</tspan> Int</text>
+    <text class="row" x="14" y="100">source String</text>
+    <text class="row" x="14" y="128">external_id String</text>
+    <text class="row" x="14" y="156"><tspan class="unique">UQ</tspan> (source,</text>
+    <text class="row" x="46" y="178">external_id)</text>
+    <text class="row" x="14" y="204">task_list_id String?</text>
+    <text class="row" x="14" y="230">title String</text>
+    <text class="row" x="14" y="256">due_date Date?</text>
+    <text class="row" x="14" y="282">completed Boolean</text>
+    <text class="row" x="14" y="308">completed_at Timestamp?</text>
+    <text class="row" x="14" y="334">is_deleted Boolean</text>
+    <text class="row" x="14" y="360">email_from String?</text>
+    <text class="row" x="14" y="386">email_url String?</text>
+    <text class="row" x="14" y="412">updated_at Timestamp</text>
+    <text class="note" x="14" y="458">Partial index on active</text>
+    <text class="note" x="14" y="482">due dates.</text>
+  </g>
+
+  <!-- LIBRARY -->
+  <text class="group" x="2050" y="925">LIBRARY</text>
+  <g class="domain-library" transform="translate(2050 955)">
+    <rect class="table" width="290" height="320"/>
+    <rect class="header" width="290" height="38"/>
+    <text class="header-text" x="14" y="26">books</text>
+    <text class="row" x="14" y="70"><tspan class="key">PK id</tspan> UUID</text>
+    <text class="row" x="14" y="96">library String</text>
+    <text class="row" x="14" y="118">path String</text>
+    <text class="row" x="14" y="142"><tspan class="unique">UQ</tspan> (library, path)</text>
+    <text class="row" x="14" y="166">storage_path String</text>
+    <text class="row" x="14" y="190">wikipedia Json?</text>
+    <text class="row" x="14" y="214">cover Bytes?</text>
+    <text class="row" x="14" y="238">cover_type String?</text>
+    <text class="row" x="14" y="262">progress String?</text>
+    <text class="row" x="14" y="286">revision Int</text>
+  </g>
+  <g class="domain-library" transform="translate(2050 1390)">
+    <rect class="table" width="290" height="190"/>
+    <rect class="header" width="290" height="38"/>
+    <text class="header-text" x="14" y="26">bookmarks</text>
+    <text class="row" x="14" y="70"><tspan class="key">PK id</tspan> UUID</text>
+    <text class="row" x="14" y="96"><tspan class="fk">FK book_id → books.id</tspan></text>
+    <text class="row" x="14" y="122">position String • label String</text>
+    <text class="row" x="14" y="148">created_at Timestamptz</text>
+    <text class="note" x="14" y="178">Cascades on update and delete.</text>
+  </g>
+
+  <!-- Legend and print note -->
+  <line x1="60" y1="1645" x2="2340" y2="1645" stroke="#e3a9c8" stroke-width="2"/>
+  <text class="legend" x="60" y="1675">
+    <tspan font-weight="700">Legend:</tspan>
+    <tspan class="key"> PK</tspan> primary key •
+    <tspan class="fk"> FK</tspan> foreign key •
+    <tspan class="unique"> UQ</tspan> unique constraint • Date = local planner calendar day • Timestamptz = instant timestamp
+  </text>
+</svg>
