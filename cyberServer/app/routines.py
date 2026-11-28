@@ -168,6 +168,9 @@ def set_routine_completion(
     if parsed_routine_id is None:
         raise HTTPException(status_code=400, detail="Invalid routine ID")
     with connection.transaction():
+        connection.execute(
+        "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"
+        )
         try:
             day = datetime.datetime.strptime(selected_date, "%Y-%m-%d")
         except ValueError:

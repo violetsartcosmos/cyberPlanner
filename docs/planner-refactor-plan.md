@@ -550,9 +550,9 @@ simple CRUD exercise; do not invent definition editing or ledger CRUD.
 
 ##### 6d.5. Therapy sessions and assignments
 
-- [ ] Finish `GET /api/therapy/sessions?date=...` in
+- [X] Finish `GET /api/therapy/sessions?date=...` in
   `cyberServer/app/therapy.py`.
-- [ ] Preserve session/exercise ordering, instructions, assignment points,
+- [X] Preserve session/exercise ordering, instructions, assignment points,
   completion states, and earned totals. Do not add definition CRUD.
 
 ##### 6d.6. Therapy completions
