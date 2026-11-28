@@ -7,11 +7,16 @@ from fastapi.exception_handlers import (
 )
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
+from starlette.middleware.sessions import SessionMiddleware
+from os import getenv
+from secrets import token_urlsafe
 
 # Routers collect related endpoints, similar to grouping Hono routes by feature.
 from app.journals import router as journals_router
 from app.points import router as points_router
 from app.tasks import router as tasks_router
+from app.auth import router as auth_router
+from app.session import router as session_router
 
 app = FastAPI(title="CyberPlanner API")
 
@@ -48,9 +53,20 @@ async def journal_request_validation_error(
 app.include_router(journals_router)
 app.include_router(tasks_router)
 app.include_router(points_router)
+app.include_router(auth_router)
+app.include_router(session_router)
 
 
 @app.get("/health")
 def health() -> dict[str, str]:
     """Report that the web process responds; this does not check PostgreSQL."""
     return {"status": "ok"}
+
+app.add_middleware(
+    SessionMiddleware,
+    secret_key=getenv("SESSION_SECRET") or token_urlsafe(32),
+    session_cookie="cyberplanner_session",
+    same_site="lax",
+    https_only=getenv("NODE_ENV") == "production",
+    max_age=60 * 60 * 24 * 14,
+)

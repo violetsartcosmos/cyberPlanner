@@ -93,6 +93,9 @@ for the child command and leaves `.env` and the running Node app unchanged.
 Available first-slice endpoints:
 
 - `GET /health`
+- `GET /auth/google` and `GET /auth/callback`
+- `POST /auth/logout`
+- `GET /api/session?date=YYYY-MM-DD`
 - `GET /api/journals` and `GET /api/journals/markers`
 - `POST /api/journals`, `GET`/`PUT`/`DELETE /api/journals/{date}`
 - `GET /api/v1/tasks?date=YYYY-MM-DD`
@@ -108,6 +111,13 @@ Apply the committed Prisma migrations before starting this version. Routine
 task IDs are positive integers; the API and ledger use their decimal string
 representations. Routine tasks are associated with weekday groups when needed;
 ungrouped tasks apply every day.
+
+The auth routes use Google's official OAuth libraries for authorization, token
+exchange, and ID-token verification. Starlette signs the browser session cookie;
+`oauthState` protects the callback and the configured account email is the only
+accepted sign-in. The refresh token is encrypted with the configured
+`GOOGLE_TOKEN_ENCRYPTION_KEY` and saved in `google_connections` using the same
+`IV.tag.ciphertext` format as the Node backend.
 
 Run Python tests from the repository root:
 
