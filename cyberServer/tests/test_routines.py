@@ -1,8 +1,11 @@
+from contextlib import nullcontext
+
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from app import routines
 from app.database import get_connection
-from app.routines import router as routines_router
+from app.routines import RoutineCompletionUpdate, router as routines_router
 
 
 class FakeCursor:
@@ -84,3 +87,96 @@ def test_update_routine_kind_assigns_points_and_commits():
     assert response.json() == {"id": 42, "kind": "boss"}
     assert connection.queries[-1][1] == ("boss", 150, 42)
     assert connection.commits == 1
+
+
+def test_completion_uses_checked_rows_for_day_streak(monkeypatch):
+    connection = CompletionConnection(
+        completion_changed=True,
+        checked_task_ids=[],
+    )
+    streak_updates = []
+    monkeypatch.setattr(
+        routines,
+        "advance_streak_achievements",
+        lambda _connection, _day, _completed, task_ids: streak_updates.append(task_ids)
+        or [],
+    )
+
+    result = routines.set_routine_completion(
+        "42",
+        "2098-01-06",
+        RoutineCompletionUpdate(completed=True),
+        connection,
+    )
+
+    assert result["checkedTaskIds"] == ["42"]
+    assert streak_updates == [["42", None]]
+    assert sum(
+        query.lstrip().startswith("SELECT points")
+        for query, _params in connection.queries
+    ) == 1
+    assert sum(
+        query.startswith("SELECT task_id FROM routine_task_completions")
+        for query, _params in connection.queries
+    ) == 1
+    assert not any(
+        "WITH changed AS" in query for query, _params in connection.queries
+    )
+
+
+def test_unchecking_last_routine_updates_both_streaks(monkeypatch):
+    connection = CompletionConnection(
+        completion_changed=True,
+        checked_task_ids=[42],
+    )
+    streak_updates = []
+    monkeypatch.setattr(
+        routines,
+        "advance_streak_achievements",
+        lambda _connection, _day, _completed, task_ids: streak_updates.append(task_ids)
+        or [],
+    )
+
+    result = routines.set_routine_completion(
+        "42",
+        "2098-01-06",
+        RoutineCompletionUpdate(completed=False),
+        connection,
+    )
+
+    assert result["checkedTaskIds"] == []
+    assert streak_updates == [["42", None]]
+
+
+class CompletionConnection:
+    def __init__(self, completion_changed: bool, checked_task_ids: list[int]):
+        self.completion_changed = completion_changed
+        self.checked_task_ids = checked_task_ids
+        self.queries = []
+
+    def transaction(self):
+        return nullcontext()
+
+    def execute(self, query, params=()):
+        self.queries.append((query, params))
+        if query.lstrip().startswith("SELECT points"):
+            return FakeCursor([{"points": 50}])
+        if query.startswith("INSERT INTO routine_task_completions"):
+            if self.completion_changed:
+                self.checked_task_ids = sorted([*self.checked_task_ids, 42])
+            return FakeCursor(
+                [{"task_id": 42}] if self.completion_changed else []
+            )
+        if query.startswith("DELETE FROM routine_task_completions"):
+            if self.completion_changed:
+                self.checked_task_ids.remove(42)
+            return FakeCursor(
+                [{"task_id": 42}] if self.completion_changed else []
+            )
+        if query.startswith("SELECT task_id FROM routine_task_completions"):
+            return FakeCursor(
+                [{"task_id": task_id} for task_id in self.checked_task_ids]
+            )
+        if query.lstrip().startswith("INSERT INTO point_ledger"):
+            return FakeCursor([])
+        raise AssertionError(f"Unexpected query: {query}")

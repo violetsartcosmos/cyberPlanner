@@ -95,27 +95,30 @@ def advance_point_achievements(
     ]
 
 
-# Update one routine's streak or the app-wide activity streak.
+# Update routine and app-wide activity streaks together.
 # @param connection - The completion transaction's database connection.
 # @param completed_day - The date being checked or unchecked.
 # @param completed - Whether the routine is now complete.
-# @param task_id - The routine ID, or None for the activity streak.
+# @param task_ids - Routine IDs and None for the activity streak.
 # @returns Achievement summaries that crossed a milestone.
 def advance_streak_achievements(
     connection: psycopg.Connection,
     completed_day: date,
     completed: bool,
-    task_id: str | None,
+    task_ids: list[str | None],
 ) -> list[EarnedAchievement]:
+    routine_task_ids = [task_id for task_id in task_ids if task_id is not None]
     achievements = connection.execute(
         """
         SELECT *
         FROM achievements
         WHERE deleted = FALSE
-          AND tracking = %s
-          AND task_id IS NOT DISTINCT FROM %s
+          AND (
+              (tracking = 'activity_streak' AND %s)
+              OR (tracking = 'streak' AND task_id = ANY(%s))
+          )
         """,
-        ("activity_streak" if task_id is None else "streak", task_id),
+        (None in task_ids, routine_task_ids),
     ).fetchall()
     earned_achievements: list[EarnedAchievement] = []
     for achievement in achievements:

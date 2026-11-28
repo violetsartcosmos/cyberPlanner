@@ -227,7 +227,7 @@ def set_task_completion(
         if completion_changed:
             earned_achievements.extend(
                 advance_streak_achievements(
-                    connection, request.date, request.completed, task_id
+                    connection, request.date, request.completed, [task_id]
                 )
             )
             remaining_on_day = connection.execute(
@@ -243,7 +243,7 @@ def set_task_completion(
             ):
                 earned_achievements.extend(
                     advance_streak_achievements(
-                        connection, request.date, request.completed, None
+                        connection, request.date, request.completed, [None]
                     )
                 )
 

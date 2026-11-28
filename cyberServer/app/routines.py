@@ -144,8 +144,8 @@ def set_routine_completion(
     body: RoutineCompletionUpdate,
     connection: psycopg.Connection = Depends(get_connection),
 ) -> dict[str, object]:
-    id = parse_id(routine_id)
-    if id is None:
+    parsed_routine_id = parse_id(routine_id)
+    if parsed_routine_id is None:
         raise HTTPException(status_code=400, detail="Invalid routine ID")
     with connection.transaction():
         try:
@@ -155,35 +155,22 @@ def set_routine_completion(
         if day.date().isoformat() != selected_date:
             raise HTTPException(status_code=400, detail="Invalid date format")
         routine = connection.execute(
-            "SELECT points FROM routine_tasks WHERE id = %s",
-            (id,),
+            """
+            SELECT points
+            FROM routine_tasks
+            WHERE id = %s
+            """,
+            (parsed_routine_id,),
         ).fetchone()
         if routine is None:
             raise HTTPException(status_code=404, detail="Routine not found")
-        completed_on_day = connection.execute(
-            "SELECT COUNT(*) AS count FROM routine_task_completions WHERE day = %s",
-            (day.date(),),
-        ).fetchone()["count"]
+        earned_achievements: list[EarnedAchievement] = []
         if body.completed:
             completion = connection.execute(
                 "INSERT INTO routine_task_completions (day, task_id) VALUES (%s, %s) "
                 "ON CONFLICT (day, task_id) DO NOTHING RETURNING task_id",
-                (day.date(), id),
+                (day.date(), parsed_routine_id),
             ).fetchone()
-        else:
-            completion = connection.execute(
-                "DELETE FROM routine_task_completions "
-                "WHERE day = %s AND task_id = %s RETURNING task_id",
-                (day.date(), id),
-            ).fetchone()
-
-        rows = connection.execute(
-            "SELECT task_id FROM routine_task_completions WHERE day = %s ORDER BY task_id",
-            (day.date(),),
-        ).fetchall()
-        checked_task_ids = [str(row["task_id"]) for row in rows]
-        earned_achievements: list[EarnedAchievement] = []
-        if body.completed:
             award = connection.execute(
                 """
                 INSERT INTO point_ledger (amount, entry_type, task_key, task_date)
@@ -192,36 +179,41 @@ def set_routine_completion(
                 """,
                 (routine["points"], f"builtin:{selected_date}:{routine_id}", day.date()),
             ).fetchone()
-            if award is not None:
+            if award:
                 earned_achievements.extend(
                     advance_point_achievements(connection, routine["points"])
                 )
-        if completion is not None:
+        else:
+            completion = connection.execute(
+                "DELETE FROM routine_task_completions "
+                "WHERE day = %s AND task_id = %s RETURNING task_id",
+                (day.date(), parsed_routine_id),
+            ).fetchone()
+
+        checked_task_ids = [
+            str(row["task_id"])
+            for row in connection.execute(
+                "SELECT task_id FROM routine_task_completions "
+                "WHERE day = %s ORDER BY task_id",
+                (day.date(),),
+            ).fetchall()
+        ]
+        if completion:
+            streak_task_ids: list[str | None] = [routine_id]
+            if len(checked_task_ids) == int(body.completed):
+                streak_task_ids.append(None)
             earned_achievements.extend(
                 advance_streak_achievements(
-                    connection, day.date(), body.completed, routine_id
+                    connection,
+                    day.date(),
+                    body.completed,
+                    streak_task_ids,
                 )
             )
-            remaining_on_day = connection.execute(
-                "SELECT COUNT(*) AS count "
-                "FROM routine_task_completions WHERE day = %s",
-                (day.date(),),
-            ).fetchone()["count"]
-            if (
-                body.completed
-                and completed_on_day == 0
-                or not body.completed
-                and remaining_on_day == 0
-            ):
-                earned_achievements.extend(
-                    advance_streak_achievements(
-                        connection, day.date(), body.completed, None
-                    )
-                )
         return {
             "date": selected_date,
-            "taskId": str(id),
+            "taskId": str(parsed_routine_id),
             "completed": body.completed,
-            "checkedTaskIds": checked_task_ids,  # Placeholder for the checked task ID list
+            "checkedTaskIds": checked_task_ids,
             "earnedAchievements": unique_earned_achievements(earned_achievements),
         }

@@ -108,10 +108,10 @@ def test_streak_achievement_increments_and_unchecks_latest_day():
     }
     connection = AchievementConnection(achievement)
 
-    advance_streak_achievements(connection, date(2026, 11, 20), True, "3")
-    advance_streak_achievements(connection, date(2026, 11, 21), True, "3")
+    advance_streak_achievements(connection, date(2026, 11, 20), True, ["3"])
+    advance_streak_achievements(connection, date(2026, 11, 21), True, ["3"])
     assert advance_streak_achievements(
-        connection, date(2026, 11, 22), True, "3"
+        connection, date(2026, 11, 22), True, ["3"]
     ) == [{
         "id": "streak",
         "title": "Streak",
@@ -121,7 +121,7 @@ def test_streak_achievement_increments_and_unchecks_latest_day():
     assert achievement["target"] == 6
     assert achievement["awarded_xp"] == 50
 
-    advance_streak_achievements(connection, date(2026, 11, 22), False, "3")
+    advance_streak_achievements(connection, date(2026, 11, 22), False, ["3"])
     assert achievement["current"] == 2
     assert achievement["best_streak"] == 3
     assert achievement["last_completed_day"] == date(2026, 11, 21)
