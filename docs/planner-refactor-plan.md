@@ -557,12 +557,12 @@ simple CRUD exercise; do not invent definition editing or ledger CRUD.
 
 ##### 6d.6. Therapy completions
 
-- [ ] Finish
+- [X] Finish
   `PUT /api/therapy/sessions/{sessionId}/exercises/{exerciseId}/completions/{date}`
   in `cyberServer/app/therapy.py`.
-- [ ] Validate the assignment, preserve `pt:` award keys and earned totals,
+- [X] Validate the assignment, preserve `pt:` award keys and earned totals,
   and keep completion/award/refresh operations in one transaction.
-- [ ] Retry and uncheck must not duplicate or reverse points.
+- [X] Retry and uncheck must not duplicate or reverse points.
 
 ##### 6d.7. Quests
 

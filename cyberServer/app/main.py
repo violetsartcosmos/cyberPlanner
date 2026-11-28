@@ -27,7 +27,7 @@ app = FastAPI(title="CyberPlanner API")
 # @param error - FastAPI's original HTTP error.
 # @returns The matching JSON error response.
 async def journal_http_error(request: Request, error: HTTPException) -> Response:
-    if request.url.path.startswith("/api/journals"):
+    if request.url.path.startswith(("/api/journals", "/api/therapy")):
         return JSONResponse(status_code=error.status_code, content={"error": error.detail})
     return await http_exception_handler(request, error)
 
@@ -40,6 +40,11 @@ async def journal_http_error(request: Request, error: HTTPException) -> Response
 async def journal_request_validation_error(
     request: Request, error: RequestValidationError
 ) -> Response:
+    if request.url.path.startswith("/api/therapy"):
+        return JSONResponse(
+            status_code=400,
+            content={"error": "That physical therapy exercise or state is invalid."},
+        )
     if not request.url.path.startswith("/api/journals"):
         return await request_validation_exception_handler(request, error)
     fields = {detail["loc"][-1] for detail in error.errors()}

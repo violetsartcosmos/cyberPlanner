@@ -1,5 +1,5 @@
-import datetime
 import re
+import time
 from datetime import date
 
 import psycopg
@@ -130,53 +130,91 @@ def set_therapy_completion(
     body: TherapyCompletionUpdate,
     connection: psycopg.Connection = Depends(get_connection),
 ) -> dict[str, object]:
-    if not selected_date or selected_date.strip() == "":
-        raise HTTPException(status_code=400, detail="Missing date")
+    if (
+        not re.fullmatch(r"[a-z0-9_-]+", session_id)
+        or not re.fullmatch(r"[a-z0-9_-]+", exercise_id)
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="That physical therapy exercise or state is invalid.",
+        )
     try:
-        day = datetime.datetime.strptime(selected_date, "%Y-%m-%d")
-    except ValueError:
-        raise HTTPException(status_code=400, detail="Incorrect date format")
-    if day.date().isoformat() != selected_date:
-        raise HTTPException(status_code=400, detail="Invalid date format")
-    therapy_session_exercise = connection.execute(
-        "SELECT * FROM therapy_session_exercises WHERE session_id = %s AND exercise_id = %s",
-        (session_id, exercise_id)
-    ).fetchone()
-    if not therapy_session_exercise:
-        raise HTTPException(status_code=404, detail="Exercise not assigned to session")
-    if not body.completed:
-        connection.execute(
-            "DELETE FROM therapy_completions WHERE day = %s AND session_id = %s AND exercise_id = %s",
-            (day.date(), session_id, exercise_id)
-        )
-    else:
-        connection.execute(
-            "INSERT INTO therapy_completions (day, session_id, exercise_id) VALUES (%s, %s, %s) ON CONFLICT (day, session_id, exercise_id) DO NOTHING",
-            (day.date(), session_id, exercise_id)
-        )
-        award = connection.execute(
-            """
-            INSERT INTO point_ledger (amount, entry_type, task_key, task_date)
-            VALUES (%s, 'earn', %s, %s)
-            ON CONFLICT DO NOTHING RETURNING id
-            """,
-            (
-                therapy_session_exercise["points"],
-                f"pt:{selected_date}:{session_id}:{exercise_id}",
-                day.date(),
-            ),
-        ).fetchone()
-        earned_achievements = (
-            advance_point_achievements(connection, therapy_session_exercise["points"])
-            if award is not None
-            else []
-        )
-    connection.commit()
-    return {
-        "date": selected_date,
-        "sessionId": session_id,
-        "exerciseId": exercise_id,
-        "completed": body.completed,
-        "earnedAchievements": [] if not body.completed else earned_achievements
-    }
+        day = parse_therapy_date(selected_date)
+    except HTTPException as error:
+        raise HTTPException(
+            status_code=400,
+            detail="That physical therapy exercise or state is invalid.",
+        ) from error
+
+    for attempt in range(6):
+        try:
+            with connection.transaction():
+                connection.execute(
+                    "SET TRANSACTION ISOLATION LEVEL SERIALIZABLE"
+                )
+                assignment = connection.execute(
+                    """
+                    SELECT points
+                    FROM therapy_session_exercises
+                    WHERE session_id = %s AND exercise_id = %s
+                    """,
+                    (session_id, exercise_id),
+                ).fetchone()
+                if assignment is None:
+                    raise HTTPException(
+                        status_code=404,
+                        detail="That physical therapy exercise is invalid.",
+                    )
+
+                earned_achievements = []
+                if body.completed:
+                    connection.execute(
+                        """
+                        INSERT INTO therapy_completions (day, session_id, exercise_id)
+                        VALUES (%s, %s, %s)
+                        ON CONFLICT (day, session_id, exercise_id) DO NOTHING
+                        """,
+                        (day, session_id, exercise_id),
+                    )
+                    award = connection.execute(
+                        """
+                        INSERT INTO point_ledger (
+                            amount, entry_type, task_key, task_date
+                        )
+                        VALUES (%s, 'earn', %s, %s)
+                        ON CONFLICT DO NOTHING
+                        RETURNING id
+                        """,
+                        (
+                            assignment["points"],
+                            f"pt:{selected_date}:{session_id}:{exercise_id}",
+                            day,
+                        ),
+                    ).fetchone()
+                    if award is not None:
+                        earned_achievements = advance_point_achievements(
+                            connection, assignment["points"]
+                        )
+                else:
+                    connection.execute(
+                        """
+                        DELETE FROM therapy_completions
+                        WHERE day = %s AND session_id = %s AND exercise_id = %s
+                        """,
+                        (day, session_id, exercise_id),
+                    )
+
+                return {
+                    "date": selected_date,
+                    "sessionId": session_id,
+                    "exerciseId": exercise_id,
+                    "completed": body.completed,
+                    "earnedAchievements": earned_achievements,
+                }
+        except psycopg.errors.SerializationFailure:
+            if attempt == 5:
+                raise
+            time.sleep(0.01 * (2**attempt))
+
+    raise RuntimeError("Therapy completion retry loop ended unexpectedly.")
 
