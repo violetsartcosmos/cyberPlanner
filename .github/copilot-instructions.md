@@ -8,6 +8,14 @@
 - Keep essential business rules, such as awarding points only once, intact.
 - Put one-off logic in the relevant route or action instead of creating reusable helpers for it.
 - Avoid unnecessary fallbacks, defensive wrappers, and redundant error handling.
+- Keep route implementations simple and easy to scan. Prefer the existing direct
+  read/update/return flow over extra helpers, abstraction, or retry machinery
+  that is not needed for the behavior being implemented.
+- Return database values directly when the framework can serialize them. Do not
+  add response-shaping helpers or manipulate timestamps merely to change their
+  representation.
+- Keep straightforward Python conditionals and fallback value expressions on
+  one line when they remain readable, matching the surrounding route style.
 - Excessive defensive programming means adding speculative guards around
   trusted application contracts: repeated header checks, runtime object-type
   checks, cancellation checks, and catch-and-rethrow layers.

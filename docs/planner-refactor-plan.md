@@ -566,9 +566,9 @@ simple CRUD exercise; do not invent definition editing or ledger CRUD.
 
 ##### 6d.7. Quests
 
-- [ ] Implement collection/item `GET`, collection `POST`, item `PATCH`/`DELETE`,
+- [X] Implement collection/item `GET`, collection `POST`, item `PATCH`/`DELETE`,
   and completion `POST` in `cyberServer/app/quests.py`.
-- [ ] Patch only supplied fields, retain awarded values, soft-delete quests,
+- [X] Patch only supplied fields, retain awarded values, soft-delete quests,
   and preserve existing awards. Repeat completion returns `409`.
 
 ##### 6d.8. Quest templates and historical acceptance
