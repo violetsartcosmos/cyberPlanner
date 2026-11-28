@@ -1,8 +1,23 @@
-from fastapi import APIRouter, Depends, HTTPException, Query
+from datetime import date, datetime, timezone
 
+import psycopg
+from fastapi import APIRouter, Depends, Query
+
+from app.achievements import advance_point_achievements
 from app.database import get_connection
 
 router = APIRouter(prefix="/api", tags=["points"])
+
+
+# Format a PostgreSQL timestamp as a UTC ISO string with milliseconds.
+# @param value - The database timestamp.
+# @returns The Node-compatible timestamp.
+def _iso_timestamp(value: datetime) -> str:
+    return (
+        value.astimezone(timezone.utc)
+        .isoformat(timespec="milliseconds")
+        .replace("+00:00", "Z")
+    )
 
 
 # Award points once for a stable task key.
@@ -10,11 +25,25 @@ router = APIRouter(prefix="/api", tags=["points"])
 # @param points - The server-owned number of points to award.
 # @param selected_date - The planner date to which the award is attributed.
 # @param connection - The database connection supplied by the calling operation.
-# @returns Whether this operation inserted a new award.
+# @returns Whether the award was inserted and any earned achievements.
 def award_points(
-    task_key: str, points: int, selected_date: str, connection
-) -> bool:
-    raise HTTPException(status_code=501, detail="Point award parity is not implemented.")
+    task_key: str,
+    points: int,
+    selected_date: date,
+    connection: psycopg.Connection,
+) -> dict[str, object]:
+    earned_achievements: list[dict[str, object]] = []
+    award = connection.execute(
+        "INSERT INTO point_ledger (amount, entry_type, task_key, task_date) "
+        "VALUES (%s, 'earn', %s, %s) "
+        "ON CONFLICT DO NOTHING RETURNING id",
+        (points, task_key, selected_date),
+    ).fetchone()
+    if award:
+        earned_achievements.extend(
+            advance_point_achievements(connection, points)
+        )
+    return {"awarded": award is not None, "earnedAchievements": earned_achievements}
 
 
 # Read balance and date-scoped point information in one consistent snapshot.
@@ -22,8 +51,49 @@ def award_points(
 # @param connection - The database connection supplied for this request.
 # @returns The Node-compatible point summary.
 @router.get("/points")
-def get_points(
-    selected_date: str = Query(alias="date"),
-    connection=Depends(get_connection),
+def get_all_points(
+    selected_date: date = Query(alias="date"),
+    connection: psycopg.Connection = Depends(get_connection),
 ) -> dict[str, object]:
-    raise HTTPException(status_code=501, detail="Point summary parity is not implemented.")
+    with connection.transaction():
+        connection.execute(
+            "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"
+        )
+        balance_row = connection.execute(
+            "SELECT COALESCE(SUM(amount), 0) AS balance FROM point_ledger"
+        ).fetchone()
+        today_row = connection.execute(
+            """
+            SELECT COALESCE(SUM(amount), 0) AS points
+            FROM point_ledger
+            WHERE entry_type = 'earn' AND task_date = %s
+            """,
+            (selected_date,),
+        ).fetchone()
+        earned_rows = connection.execute(
+            "SELECT task_key FROM point_ledger WHERE entry_type = 'earn'"
+        ).fetchall()
+        redemption_rows = connection.execute(
+            """
+            SELECT reward_id, reward_name, amount, created_at
+            FROM point_ledger
+            WHERE entry_type = 'spend'
+            ORDER BY created_at DESC
+            LIMIT 10
+            """
+        ).fetchall()
+
+    return {
+        "balance": balance_row["balance"],
+        "todayPoints": today_row["points"],
+        "earnedTaskKeys": [row["task_key"] for row in earned_rows],
+        "redemptions": [
+            {
+                "rewardId": row["reward_id"],
+                "rewardName": row["reward_name"],
+                "amount": -row["amount"],
+                "createdAt": _iso_timestamp(row["created_at"]),
+            }
+            for row in redemption_rows
+        ],
+    }

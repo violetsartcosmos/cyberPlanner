@@ -2,11 +2,7 @@ import { databaseDate, getDatabase, serializableTransaction } from "../db/client
 import { awardTaskPoints } from "../points/service";
 import { routinePoints, type RoutineKind } from "../../shared/planner/routines";
 import { findRoutine } from "./definitions";
-import {
-  advanceStreakAchievements,
-  uniqueEarnedAchievements,
-} from "../gamification/progress";
-import type { EarnedAchievement } from "../../shared/planner/gamification";
+import { advanceStreakAchievements } from "../gamification/progress";
 
 export async function listRoutineCompletions() {
   return getDatabase().routineTaskCompletion.findMany({ orderBy: [{ day: "asc" }, { taskId: "asc" }] });
@@ -43,7 +39,7 @@ export async function setRoutineCompletion(date: string, taskId: string, complet
     const checkedTaskIds = (await client.routineTaskCompletion.findMany({
       where: { day }, orderBy: { taskId: "asc" }, select: { taskId: true },
     })).map((completion) => String(completion.taskId));
-    let earnedAchievements: EarnedAchievement[] = [];
+    let earnedAchievements: string[] = [];
     if (completed) {
       const award = await awardTaskPoints(client, `builtin:${date}:${taskId}`, date, routine.points);
       earnedAchievements = award.earnedAchievements;
@@ -61,7 +57,7 @@ export async function setRoutineCompletion(date: string, taskId: string, complet
         );
       }
     }
-    return { checkedTaskIds, earnedAchievements: uniqueEarnedAchievements(earnedAchievements) };
+    return { checkedTaskIds, earnedAchievements: [...new Set(earnedAchievements)] };
   });
 }
 

@@ -1,13 +1,12 @@
 
 
 import datetime
-
+from app.point_ledger import award_points
 import psycopg
 from fastapi import APIRouter, Depends, Query, HTTPException
 from pydantic import BaseModel, StrictBool
 from app.achievements import (
     EarnedAchievement,
-    advance_point_achievements,
     advance_streak_achievements,
     unique_earned_achievements,
 )
@@ -40,24 +39,45 @@ def list_routines(
     connection: psycopg.Connection = Depends(get_connection),
 ) -> dict[str, object]:
     routines = connection.execute("""
-    SELECT routine.id, routine.list, routine.title, routine.kind, routine.points,
-        (
-            SELECT routine_group.weekday
-            FROM routine_task_groups AS assignment
-            JOIN routine_groups AS routine_group
+        SELECT
+            routine.id,
+            routine.list,
+            routine.title,
+            routine.kind,
+            routine.points,
+            (
+                SELECT routine_group.weekday
+                FROM routine_task_groups AS assignment
+                JOIN routine_groups AS routine_group
                 ON routine_group.id = assignment.group_id
-            WHERE assignment.task_id = routine.id
-            ORDER BY assignment.group_id
-            LIMIT 1
-        ) AS weekday
-    FROM routine_tasks AS routine
+                WHERE assignment.task_id = routine.id
+                ORDER BY assignment.group_id
+                LIMIT 1
+            ) AS weekday
+        FROM routine_tasks AS routine
+        ORDER BY
+            routine.list,
+            weekday IS NOT NULL,
+            CASE (
+                SELECT routine_group.weekday
+                FROM routine_task_groups AS assignment
+                JOIN routine_groups AS routine_group
+                ON routine_group.id = assignment.group_id
+                WHERE assignment.task_id = routine.id
+                ORDER BY assignment.group_id
+                LIMIT 1
+            )
+                WHEN 'monday' THEN 0
+                WHEN 'tuesday' THEN 1
+                WHEN 'wednesday' THEN 2
+                WHEN 'thursday' THEN 3
+                WHEN 'friday' THEN 4
+                WHEN 'saturday' THEN 5
+                WHEN 'sunday' THEN 6
+            END,
+            routine.id
     """).fetchall()
     weekday_positions = {weekday: i for i, weekday in enumerate(WEEKDAYS)}
-    routines.sort(key=lambda routine: (
-        routine["list"],       # alphabetical: daily, morning, night
-        -1 if routine["weekday"] is None else weekday_positions[routine["weekday"]],      # -1 for None; otherwise WEEKDAYS.index(...)
-        routine["id"],
-    ))
     groups = connection.execute("SELECT id, weekday, title, message FROM routine_groups ORDER BY weekday, id").fetchall()
     groups.sort(key=lambda group: weekday_positions[group["weekday"]])
     # Return the routines and routine groups as dictionaries.
@@ -81,19 +101,19 @@ def update_routine_kind(
 ) -> dict[str, object]:
     kind_to_points = {"side": 10, "main": 50, "boss": 150}
     if body.kind not in kind_to_points:
-        raise HTTPException(status_code=400, detail="Invalid kind")
+        raise HTTPException(status_code=400, detail="That routine type is invalid")
     points = kind_to_points[body.kind]
-    id = parse_id(routine_id)
+    parsed_routine_id = parse_id(routine_id)
     if id is None:
-        raise HTTPException(status_code=400, detail="Invalid routine ID")
+        raise HTTPException(status_code=400, detail="That routine is invalid")
     result = connection.execute(
         "UPDATE routine_tasks SET kind = %s, points = %s WHERE id = %s RETURNING id, kind",
-        (body.kind, points, id),
+        (body.kind, points, parsed_routine_id),
     ).fetchone()
     if not result:
-        raise HTTPException(status_code=404, detail="Routine not found")
+        raise HTTPException(status_code=404, detail="That routine no longer exists")
     connection.commit()
-    return dict(result)
+    return {"id": result["id"], "kind": result["kind"]}
 
 
 # List the checked routine IDs for a planner date.
@@ -117,7 +137,7 @@ def get_routine_completions(
     if day.date().isoformat() != selected_date:
         raise HTTPException(status_code=400, detail="Invalid date format")
     result = connection.execute(
-        "SELECT day, task_id FROM routine_task_completions WHERE day = %s ORDER BY task_id",
+        "SELECT day, task_id FROM routine_task_completions WHERE day = %s ORDER BY task_id ASC",
         (selected_date,),
     ).fetchall()
     return {"date": selected_date, "taskIds": [str(row["task_id"]) for row in result]}
@@ -157,10 +177,25 @@ def set_routine_completion(
         routine = connection.execute(
             """
             SELECT points
-            FROM routine_tasks
-            WHERE id = %s
+            FROM routine_tasks AS routine
+            WHERE routine.id = %s
+            AND (
+                NOT EXISTS (
+                SELECT 1
+                FROM routine_task_groups
+                WHERE task_id = routine.id
+                )
+                OR EXISTS (
+                SELECT 1
+                FROM routine_task_groups AS assignment
+                JOIN routine_groups AS routine_group
+                    ON routine_group.id = assignment.group_id
+                WHERE assignment.task_id = routine.id
+                    AND routine_group.weekday = %s
+                )
+            )
             """,
-            (parsed_routine_id,),
+            (parsed_routine_id, WEEKDAYS[day.weekday()],),
         ).fetchone()
         if routine is None:
             raise HTTPException(status_code=404, detail="Routine not found")
@@ -171,18 +206,13 @@ def set_routine_completion(
                 "ON CONFLICT (day, task_id) DO NOTHING RETURNING task_id",
                 (day.date(), parsed_routine_id),
             ).fetchone()
-            award = connection.execute(
-                """
-                INSERT INTO point_ledger (amount, entry_type, task_key, task_date)
-                VALUES (%s, 'earn', %s, %s)
-                ON CONFLICT DO NOTHING RETURNING id
-                """,
-                (routine["points"], f"builtin:{selected_date}:{routine_id}", day.date()),
-            ).fetchone()
-            if award:
-                earned_achievements.extend(
-                    advance_point_achievements(connection, routine["points"])
-                )
+            award = award_points(
+                task_key=f"builtin:{selected_date}:{routine_id}",
+                points=routine["points"],
+                selected_date=day.date(),
+                connection=connection,
+            )
+            earned_achievements.extend(award["earnedAchievements"])
         else:
             completion = connection.execute(
                 "DELETE FROM routine_task_completions "
