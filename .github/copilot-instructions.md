@@ -45,4 +45,8 @@
   database. `npm run test:database` automatically resets the disposable test
   database's public schema; its name must end in `_test` and differ from the
   app database name.
+- For the Python refactor, start with the `6d` subsection marked `current next`
+  in `docs/planner-refactor-plan.md`. Read only its named Python target and
+  Node route/service references, preserve the existing Python style, verify
+  focused behavior first, and report the next unfinished subsection when done.
 - Respond directly without introductory disclaimers, safety caveats, or trailing summaries.

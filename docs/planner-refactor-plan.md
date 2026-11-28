@@ -510,6 +510,35 @@ router from `app/main.py` until that slice passes. Point awards and achievement
 refresh are prerequisites for completion writes. Only Journals is a full
 simple CRUD exercise; do not invent definition editing or ledger CRUD.
 
+#### Starting the next Python slice
+
+The current next new feature slice is **6d.9, Rewards and redemptions**.
+Earlier unchecked items in 6d.2–6d.4 are prerequisite/cutover
+cleanup, not the next feature sequence. When 6d.9 is complete, move the
+“current next” marker to the next new slice and repeat.
+
+At the start of each new chat, use the subsection marked as current next rather
+than choosing a resource broadly. That subsection should tell the chat exactly
+where to start:
+
+1. Read the Python target file and only the Node route/service functions named
+   in that subsection. Do not copy unrelated gamification, planner, or Google
+   code.
+2. Compare URLs/methods, response fields, ordering, statuses, and errors.
+   Include the Node shared/service files listed as dependencies; route files
+   provide the HTTP contract while service files provide persistence behavior.
+3. Preserve the existing Python style: return database rows directly unless
+   JSON shape conversion is unavoidable, use readable route-local operations,
+   and do not add helpers, timestamp reshaping, or retry machinery without a
+   demonstrated need.
+4. Add focused fake-connection tests for one route behavior at a time, then run
+   those tests before the broader Python suite.
+5. Keep the Python router unmounted until its listed acceptance checks pass.
+   After passing, mount it in `cyberServer/app/main.py` only if the subsection
+   says the prerequisite security/cutover checks are satisfied.
+6. Finish the chat by reporting the exact Node contract used, the Python files
+   changed, the focused test command, and the next unfinished subsection.
+
 ##### 6d.1. Routine definitions and weekday groups
 
 - [X] Finish `GET /api/routines` and `PATCH /api/routines/{id}` in
@@ -517,6 +546,9 @@ simple CRUD exercise; do not invent definition editing or ledger CRUD.
 - [X] Preserve integer IDs, list/group ordering, weekday assignments, and
   server-owned kind points.
 - [X] Compare the request/response contract with `server/routines/`.
+- Node references: `server/routines/routes.ts` and
+  `server/routines/definitions.ts`. Python target:
+  `cyberServer/app/routines.py`.
 
 ##### 6d.2. Point award primitives and summaries
 
@@ -526,6 +558,10 @@ simple CRUD exercise; do not invent definition editing or ledger CRUD.
   visible task-key filtering, repeatable-read summaries, and timestamp format.
 - [X] Do not expose arbitrary ledger editing. The completion slices must depend
   on this module rather than copy award SQL.
+- Node references: `awardTaskPoints`, `getPointsSummary`, and `redeemReward` in
+  `server/points/service.ts`; summary/redemption HTTP contracts in
+  `server/points/routes.ts`. Python target:
+  `cyberServer/app/point_ledger.py`.
 
 ##### 6d.3. Achievement storage and incremental progress
 
@@ -538,6 +574,10 @@ simple CRUD exercise; do not invent definition editing or ledger CRUD.
   streak achievements start at creation. No history scan is needed.
 - [ ] Add authentication, no-store, error-shape, and cutover checks before
   mounting the Python achievement router.
+- Node references: `saveAchievement` in `server/gamification/service.ts`,
+  achievement handlers in `server/gamification/routes.ts`, and
+  `server/gamification/progress.ts`. Python target:
+  `cyberServer/app/achievements.py`.
 
 ##### 6d.4. Routine completions
 
@@ -547,6 +587,12 @@ simple CRUD exercise; do not invent definition editing or ledger CRUD.
 - [ ] Validate assigned weekdays. Commit the completion, one-time award, and
   incremental achievement update atomically; retry safely.
 - [X] Uncheck removes only the completion. Preserve newly earned milestones.
+- Node references: completion handlers in `server/routines/routes.ts`,
+  completion operations in `server/routines/service.ts`, `awardTaskPoints` in
+  `server/points/service.ts`, and `serializableTransaction` in
+  `server/db/client.ts`. Python target: `cyberServer/app/routines.py`.
+- Continue next with the unchecked 6d.4 weekday-validation and atomicity work,
+  not the already-complete GET contract.
 
 ##### 6d.5. Therapy sessions and assignments
 
@@ -554,6 +600,9 @@ simple CRUD exercise; do not invent definition editing or ledger CRUD.
   `cyberServer/app/therapy.py`.
 - [X] Preserve session/exercise ordering, instructions, assignment points,
   completion states, and earned totals. Do not add definition CRUD.
+- Node references: `getTherapyPlan` in `server/therapy/service.ts` and the
+  sessions GET handler in `server/therapy/routes.ts`. Python target:
+  `cyberServer/app/therapy.py` GET handler.
 
 ##### 6d.6. Therapy completions
 
@@ -563,6 +612,10 @@ simple CRUD exercise; do not invent definition editing or ledger CRUD.
 - [X] Validate the assignment, preserve `pt:` award keys and earned totals,
   and keep completion/award/refresh operations in one transaction.
 - [X] Retry and uncheck must not duplicate or reverse points.
+- Node references: `setTherapyCompletion` in `server/therapy/service.ts`,
+  the completion PUT handler in `server/therapy/routes.ts`, and
+  `awardTaskPoints` in `server/points/service.ts`. Python target:
+  `cyberServer/app/therapy.py` PUT handler.
 
 ##### 6d.7. Quests
 
@@ -570,20 +623,41 @@ simple CRUD exercise; do not invent definition editing or ledger CRUD.
   and completion `POST` in `cyberServer/app/quests.py`.
 - [X] Patch only supplied fields, retain awarded values, soft-delete quests,
   and preserve existing awards. Repeat completion returns `409`.
+- Node references: quest handlers in `server/gamification/routes.ts` and
+  `listQuests`, `getQuest`, `createQuest`, `updateQuest`, `completeQuest`, and
+  `deleteQuest` in `server/gamification/service.ts`. Completion also depends on
+  `awardTaskPoints` in `server/points/service.ts`. Python target:
+  `cyberServer/app/quests.py`.
 
 ##### 6d.8. Quest templates and historical acceptance
 
-- [ ] Implement template listing, accepted IDs, and acceptance in
+- [X] Implement template listing, accepted IDs, and acceptance in
   `cyberServer/app/quest_templates.py`.
-- [ ] Match seeded track/order, keep acceptance visible after quest deletion,
+- [X] Match seeded track/order, keep acceptance visible after quest deletion,
   and return `409` for repeat acceptance.
+- Node route references: `GET /quest-templates`, `GET
+  /quest-templates/accepted`, and `POST /quest-templates/:id/accept` in
+  `server/gamification/routes.ts`.
+- Node service references: `listQuestTemplates`, `listAcceptedTemplateIds`,
+  and `acceptTemplate` in `server/gamification/service.ts`; template/quest
+  fields in `prisma/schema.prisma`.
+- Python target: `cyberServer/app/quest_templates.py`; tests:
+  `cyberServer/tests/test_quest_templates.py`.
 
 ##### 6d.9. Rewards and redemptions
 
+- **Start here after quest templates.**
 - [ ] Implement `GET /api/rewards` and
   `POST /api/rewards/{id}/redemptions` in `cyberServer/app/rewards.py`.
 - [ ] Match the server catalogue and costs. Keep lifetime XP separate from
   balance and serialize concurrent spending so balance cannot be overdrawn.
+- Node route references: reward handlers in `server/points/routes.ts`.
+- Node service/data references: `redeemReward` in `server/points/service.ts`
+  and the `rewards` catalogue in `shared/planner/definitions.ts`.
+- Python target: `cyberServer/app/rewards.py`; also reuse
+  `cyberServer/app/point_ledger.py` for ledger behavior.
+- Verify `404` unavailable reward, `409` insufficient balance, `201` redemption,
+  and that concurrent spending cannot overdraw the ledger.
 
 ##### 6d.10. Profile summary
 
@@ -591,6 +665,15 @@ simple CRUD exercise; do not invent definition editing or ledger CRUD.
 - [ ] Match the exact `checks`, `routines`, `routineGroups`, `achievements`,
   the `totalXp` field without loading quests/calendar data or emitting read-time milestones.
 - [ ] Future dates do not extend streaks.
+- Node route reference: `GET /profile` in
+  `server/gamification/routes.ts`.
+- Node service reference: `getProfileSummary` in
+  `server/gamification/service.ts`, plus routine loading from
+  `server/routines/definitions.ts`.
+- Python target: `cyberServer/app/profile.py`; compare with already-ported
+  achievements/routines/point helpers rather than loading planner data.
+- Verify the exact five output fields, ISO timestamps, XP total, and future-date
+  streak behavior without read-time milestone awards.
 
 ##### 6d.11. Session shell and authentication
 
@@ -602,6 +685,15 @@ simple CRUD exercise; do not invent definition editing or ledger CRUD.
   callback failures.
 - [ ] Keep this unmounted until same-origin CSRF and authenticated requests are
   verified together.
+- Node route/page references: `server/session/routes.ts`,
+  `server/session/page.ts`, `server/auth/service.ts`, and
+  `server/app.ts`.
+- Supporting contract references: `server/http.ts` for authentication/CSRF and
+  `src/features/planner/services/session-route.ts` for consumed JSON.
+- Python targets: `cyberServer/app/session.py`, `cyberServer/app/auth.py`, and
+  the session/error middleware in `cyberServer/app/main.py`.
+- Verify anonymous shell/configuration errors, allowed-account checks, cookie
+  attributes, OAuth state/failures, logout, and CSRF before mounting.
 
 ##### 6d.12. Stored Google connection
 
@@ -609,6 +701,12 @@ simple CRUD exercise; do not invent definition editing or ledger CRUD.
   `cyberServer/app/google_connection.py`.
 - [ ] Preserve singleton semantics and the existing token encryption format.
   Never add a token-returning endpoint or copy real tokens into fixtures.
+- Node references: `getGoogleConnection` and `saveGoogleConnection` in
+  `server/google/connection.ts`, plus token encryption usage in
+  `server/auth/service.ts`.
+- Python target: `cyberServer/app/google_connection.py`; this is an internal
+  dependency, not a route. Verify singleton upsert and exact encrypted-token
+  compatibility with fixture bytes only.
 
 ##### 6d.13. External task persistence
 
@@ -616,6 +714,13 @@ simple CRUD exercise; do not invent definition editing or ledger CRUD.
   `cyberServer/app/external_tasks.py`.
 - [ ] Preserve source/ID uniqueness, undated visibility, deleted records,
   timestamps, retained award keys, and remote-before-local updates.
+- Node references: `server/external-tasks/routes.ts` and
+  `server/external-tasks/service.ts`.
+- Completion dependencies: `awardTaskPoints` in
+  `server/points/service.ts` and serializable transactions in
+  `server/db/client.ts`.
+- Python target: `cyberServer/app/external_tasks.py`; preserve Google/Gmail
+  source rules before implementing synchronization routes.
 
 ##### 6d.14. Google Tasks synchronization
 
@@ -623,12 +728,23 @@ simple CRUD exercise; do not invent definition editing or ledger CRUD.
   `cyberServer/app/google_tasks.py`.
 - [ ] Page through remote lists, preserve deletion/completion attribution, and
   import idempotently. Establish failure behavior with provider mocks first.
+- Node references: `POST /google/tasks/sync/:date` in
+  `server/google/routes.ts`, `syncGoogleTasks` in `server/google/service.ts`,
+  and persistence helpers in `server/external-tasks/service.ts`.
+- Python target: `cyberServer/app/google_tasks.py`; mock all Google clients and
+  implement pagination/idempotency tests before any live integration.
 
 ##### 6d.15. Gmail search and import
 
 - [ ] Implement Gmail search and task import in `cyberServer/app/gmail.py`.
 - [ ] Preserve query validation, result shape, `201`/existing `200`, source-ID
   uniqueness, and the rule that message bodies are not stored.
+- Node references: Gmail message/import handlers in `server/google/routes.ts`,
+  `searchGmail` and `importGmailMessage` in
+  `server/google/service.ts`, plus external-task upsert helpers in
+  `server/external-tasks/service.ts`.
+- Python target: `cyberServer/app/gmail.py`. Test with mocked messages and
+  verify repeated imports before using a real mailbox.
 
 ##### 6d.16. Google Calendar
 
@@ -637,6 +753,11 @@ simple CRUD exercise; do not invent definition editing or ledger CRUD.
 - [ ] Preserve writable lists, unavailable-calendar reporting, event ordering,
   all-day exclusive ends, time zones, recurrence occurrence edits, etags,
   `If-Match`, and conflicts.
+- Node route reference: calendar handlers in `server/google/routes.ts`.
+- Node implementation references: `server/google/calendar.ts` and
+  `server/google/service.ts`.
+- Python target: `cyberServer/app/google_calendar.py`; use provider mocks for
+  pagination, recurrence, stale-write, and conflict cases.
 
 ##### 6d.17. Dashboard and calendar summary
 
@@ -644,6 +765,13 @@ simple CRUD exercise; do not invent definition editing or ledger CRUD.
   `cyberServer/app/planner.py` after profile, external tasks, and points work.
 - [ ] Preserve selected-date output, achievement-refresh effects, reusable
   task reads, authentication, and no-store behavior. Markers stay journal-owned.
+- Node references: `server/planner/routes.ts`, `getPlannerCalendarPage` in
+  `server/planner/page.ts`, `getProfileSummary` in
+  `server/gamification/service.ts`, `getExternalTasks` in
+  `server/external-tasks/service.ts`, and `getPointsSummary` in
+  `server/points/service.ts`.
+- Python target: `cyberServer/app/planner.py` after those three dependencies
+  pass. Reuse their outputs rather than duplicating their queries.
 
 ##### 6d.18. Book library, metadata, and covers
 
@@ -651,6 +779,12 @@ simple CRUD exercise; do not invent definition editing or ledger CRUD.
   `cyberServer/app/books.py`.
 - [ ] Preserve stable UUIDs/storage paths, licensed local reference data, and
   validated cover bytes/MIME. Do not automatically fetch or import references.
+- Node route references: collection/details/cover handlers in
+  `server/books/routes.ts`.
+- Node implementation references: `server/books/library.ts`,
+  `server/books/data.ts`, and licensed fixture data in `server/books`.
+- Python target: `cyberServer/app/books.py`; verify against fixture libraries
+  and never fetch a real reference source automatically.
 
 ##### 6d.19. Bookmarks
 
@@ -658,6 +792,11 @@ simple CRUD exercise; do not invent definition editing or ledger CRUD.
   `cyberServer/app/bookmarks.py`.
 - [ ] Preserve UUIDs, labels, positions, ordering, book ownership/path matching,
   and existing query/body IDs and response shape.
+- Node route references: bookmark handlers in `server/books/routes.ts`.
+- Node service references: bookmark operations in `server/books/data.ts`;
+  schema fields in `prisma/schema.prisma`.
+- Python target: `cyberServer/app/bookmarks.py`, after `books.py` establishes
+  trusted book/library path resolution.
 
 ##### 6d.20. Reading and listening progress
 
@@ -665,6 +804,12 @@ simple CRUD exercise; do not invent definition editing or ledger CRUD.
   `cyberServer/app/reading_progress.py`.
 - [ ] Preserve EPUB CFI/audio rules, revisions, stale-write conflicts, and
   returned current state. Leave React's queue behavior unchanged.
+- Node route references: progress GET/PUT in `server/books/routes.ts`.
+- Node service references: `getProgress` and `saveProgress` in
+  `server/books/data.ts`; client contract in the reading-progress service under
+  `src/features/books/`.
+- Python target: `cyberServer/app/reading_progress.py`. Verify `409` stale-write
+  responses and the returned current revision.
 
 ##### 6d.21. Book files, chapters, and rename
 
@@ -673,6 +818,14 @@ simple CRUD exercise; do not invent definition editing or ledger CRUD.
 - [ ] Use fixture files. Preserve range streaming, `206`/`416`, traversal and
   symlink boundaries, chapter extraction, stable book records, and rename
   consistency.
+- Node route references: file, chapters, and rename handlers in
+  `server/books/routes.ts`; shared path checks and response headers in
+  `server/http.ts` where applicable.
+- Node implementation references: chapter and rename operations in
+  `server/books/data.ts` and library path resolution in
+  `server/books/library.ts`.
+- Python target: `cyberServer/app/book_files.py`; use fixture EPUB/audio files
+  and verify byte ranges and filesystem boundaries.
 
 #### 6e. Common parity, copy, and cutover gates
 

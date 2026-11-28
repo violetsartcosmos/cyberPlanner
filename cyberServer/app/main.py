@@ -18,6 +18,7 @@ from app.tasks import router as tasks_router
 from app.auth import router as auth_router
 from app.session import router as session_router
 from app.quests import router as quests_router
+from app.quest_templates import router as quest_templates_router
 
 app = FastAPI(title="CyberPlanner API")
 
@@ -28,7 +29,9 @@ app = FastAPI(title="CyberPlanner API")
 # @param error - FastAPI's original HTTP error.
 # @returns The matching JSON error response.
 async def journal_http_error(request: Request, error: HTTPException) -> Response:
-    if request.url.path.startswith(("/api/journals", "/api/therapy", "/api/quests")):
+    if request.url.path.startswith(
+        ("/api/journals", "/api/therapy", "/api/quests", "/api/quest-templates")
+    ):
         return JSONResponse(status_code=error.status_code, content={"error": error.detail})
     return await http_exception_handler(request, error)
 
@@ -62,6 +65,7 @@ app.include_router(points_router)
 app.include_router(auth_router)
 app.include_router(session_router)
 app.include_router(quests_router)
+app.include_router(quest_templates_router)
 
 
 @app.get("/health")
