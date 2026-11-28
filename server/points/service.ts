@@ -1,6 +1,7 @@
 import type { Prisma } from "../generated/prisma/client";
 import { databaseDate, getDatabase, serializableTransaction } from "../db/client";
 import type { ExternalTask } from "../../shared/planner/types";
+import { advancePointAchievements } from "../gamification/progress";
 
 export async function awardTaskPoints(
   client: Prisma.TransactionClient,
@@ -8,10 +9,21 @@ export async function awardTaskPoints(
   taskDate: string,
   amount = 10,
 ) {
-  await client.pointLedger.createMany({
+  const award = await client.pointLedger.createMany({
     data: [{ amount, entryType: "earn", taskKey, taskDate: databaseDate(taskDate) }],
     skipDuplicates: true,
   });
+  if (award.count) {
+    await client.gamificationState.upsert({
+      where: { singleton: true },
+      create: { singleton: true, earnedPoints: amount },
+      update: { earnedPoints: { increment: amount } },
+    });
+  }
+  const earnedAchievements = award.count
+    ? await advancePointAchievements(client, amount)
+    : [];
+  return { awarded: award.count === 1, earnedAchievements };
 }
 
 export async function getPointsSummary(date: string, tasks?: readonly ExternalTask[]) {

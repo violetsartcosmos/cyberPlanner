@@ -35,10 +35,11 @@ externalTaskRoutes.put("/:source/:id/completion", noStore, requireSignIn, async 
     return context.json({ error: "That synced task is invalid." }, 400);
   }
   try {
-    if (!(await updateExternalCompletion(source, id, completed, date))) {
+    const result = await updateExternalCompletion(source, id, completed, date);
+    if (!result) {
       return context.json({ error: "That synced task no longer exists." }, 404);
     }
-    return context.json({ source, id, date, completed });
+    return context.json({ source, id, date, completed, ...result });
   } catch (error) {
     if (error instanceof Error && error.message === "That synced task no longer exists.") {
       return context.json({ error: error.message }, 404);

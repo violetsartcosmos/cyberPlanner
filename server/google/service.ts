@@ -130,7 +130,7 @@ export async function setGoogleTaskCompleted(
  * @param externalId - The task or email ID assigned by its provider.
  * @param completed - Whether the task should be checked.
  * @param date - Planner date for the point award, in YYYY-MM-DD format.
- * @returns Whether the task was found and updated.
+ * @returns The completion result, or false when the task was not found.
  */
 export async function updateExternalCompletion(
   source: ExternalTaskSource,
@@ -144,8 +144,7 @@ export async function updateExternalCompletion(
     if (!task.taskListId) throw new Error("The Google Task is missing its task-list ID.");
     await setGoogleTaskCompleted(task.taskListId, externalId, completed);
   }
-  await setExternalTaskCompletion(task, completed, date);
-  return true;
+  return setExternalTaskCompletion(task, completed, date);
 }
 
 export type GmailSearchResult = {

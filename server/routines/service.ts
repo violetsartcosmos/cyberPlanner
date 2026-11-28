@@ -1,9 +1,12 @@
 import { databaseDate, getDatabase, serializableTransaction } from "../db/client";
 import { awardTaskPoints } from "../points/service";
-import { dateKey } from "../../shared/planner/utils";
 import { routinePoints, type RoutineKind } from "../../shared/planner/routines";
-import { refreshAchievements } from "../gamification/service";
 import { findRoutine } from "./definitions";
+import {
+  advanceStreakAchievements,
+  uniqueEarnedAchievements,
+} from "../gamification/progress";
+import type { EarnedAchievement } from "../../shared/planner/gamification";
 
 export async function listRoutineCompletions() {
   return getDatabase().routineTaskCompletion.findMany({ orderBy: [{ day: "asc" }, { taskId: "asc" }] });
@@ -21,23 +24,44 @@ export async function setRoutineCompletion(date: string, taskId: string, complet
   return serializableTransaction(async (client) => {
     const routine = await findRoutine(client, date, taskId);
     if (!routine) throw new Error("That planner task is invalid.");
+    const completedOnDay = await client.routineTaskCompletion.count({
+      where: { day },
+    });
+    let completionChanged = false;
     if (completed) {
-      await client.routineTaskCompletion.upsert({
-        where: { day_taskId: { day, taskId: routine.id } },
-        create: { day, taskId: routine.id },
-        update: {},
+      const inserted = await client.routineTaskCompletion.createMany({
+        data: [{ day, taskId: routine.id }],
+        skipDuplicates: true,
       });
+      completionChanged = inserted.count === 1;
     } else {
-      await client.routineTaskCompletion.deleteMany({ where: { day, taskId: routine.id } });
+      const deleted = await client.routineTaskCompletion.deleteMany({
+        where: { day, taskId: routine.id },
+      });
+      completionChanged = deleted.count === 1;
     }
     const checkedTaskIds = (await client.routineTaskCompletion.findMany({
       where: { day }, orderBy: { taskId: "asc" }, select: { taskId: true },
     })).map((completion) => String(completion.taskId));
+    let earnedAchievements: EarnedAchievement[] = [];
     if (completed) {
-      await awardTaskPoints(client, `builtin:${date}:${taskId}`, date, routine.points);
+      const award = await awardTaskPoints(client, `builtin:${date}:${taskId}`, date, routine.points);
+      earnedAchievements = award.earnedAchievements;
     }
-    const earnedAchievements = await refreshAchievements(client, dateKey(new Date()));
-    return { checkedTaskIds, earnedAchievements };
+    if (completionChanged) {
+      earnedAchievements.push(
+        ...await advanceStreakAchievements(client, date, completed, taskId),
+      );
+      const remainingOnDay = await client.routineTaskCompletion.count({
+        where: { day },
+      });
+      if ((completed && completedOnDay === 0) || (!completed && remainingOnDay === 0)) {
+        earnedAchievements.push(
+          ...await advanceStreakAchievements(client, date, completed, null),
+        );
+      }
+    }
+    return { checkedTaskIds, earnedAchievements: uniqueEarnedAchievements(earnedAchievements) };
   });
 }
 

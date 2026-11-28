@@ -68,6 +68,13 @@ model PointLedger {
   @@map("point_ledger")
 }
 
+model GamificationState {
+  singleton    Boolean @id @default(true)
+  earnedPoints Int     @default(0) @map("earned_points")
+
+  @@map("gamification_state")
+}
+
 model TherapyExercise {
   id           String                   @id
   name         String
@@ -128,6 +135,8 @@ model Achievement {
   tracking          String    @default("points")
   taskId            String?   @map("task_id")
   milestoneInterval Int?      @map("milestone_interval")
+  bestStreak        Int       @default(0) @map("best_streak")
+  lastCompletedDay  DateTime? @map("last_completed_day") @db.Date
   reward            String    @default("")
   earnedAt          DateTime? @map("unlocked_at") @db.Timestamptz(6)
   awardedXp         Int       @default(0) @map("awarded_xp")

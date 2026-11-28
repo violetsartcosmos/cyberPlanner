@@ -48,6 +48,46 @@ In development, Vite serves the browser app and proxies `/api` and `/auth` to th
 
 The client uses browser APIs; server modules run in Node.js. The Vite configuration prevents the client from importing server modules. Shared planner code is used on both sides.
 
+## Incremental achievement writes
+
+Achievement progress is persisted when a completion or point award changes.
+Profile, session, and calendar reads only assemble already-stored progress; they
+do not scan completion history or the point ledger to recalculate milestones.
+
+```mermaid
+flowchart TD
+    Write["Routine / therapy / quest / external-task write"]
+    Tx["Serializable database transaction"]
+    Event["Insert or delete completion"]
+    Award["Insert unique point award"]
+    Streak["Add or subtract streak progress"]
+    Points["Add awarded points to point achievements"]
+    Milestone["Advance target and awarded XP when a milestone is crossed"]
+    Read["Profile / session / calendar read"]
+    Stored["Read persisted achievement rows"]
+
+    Write --> Tx
+    Tx --> Event
+    Tx --> Award
+    Event --> Streak
+    Award --> Points
+    Streak --> Milestone
+    Points --> Milestone
+    Tx --> Stored
+    Read --> Stored
+```
+
+The unique completion key and point award key make retries idempotent. Progress
+helpers run only after an insert returns a newly created completion or award, so
+repeated requests do not add progress twice. Streak progress is updated only for
+the affected routine and, when a day transitions between active and inactive,
+for `activity_streak`.
+
+The schema keeps completion history as a source record, but runtime achievement
+work never reconstructs a streak from it. New point achievements copy one
+persisted lifetime-points counter from `gamification_state`; new streak
+achievements start when they are created.
+
 ## Typical request flow
 
 1. React Router's root loader requests `/api/session` for sign-in/configuration
@@ -105,6 +145,7 @@ the Node server.
 | `GoogleConnection` | Singleton connection with the account email and encrypted refresh token. |
 | `ExternalTask` | Synced Google task or Gmail follow-up, with a unique source and external ID. |
 | `PointLedger` | Earn and spend entries. A partial unique index prevents duplicate earn entries for a task key. |
+| `GamificationState` | One singleton row holding lifetime earned points for fast achievement updates. |
 | `TherapyExercise`, `TherapySession`, `TherapySessionExercise` | Exercise guidance and ordered, point-valued session assignments. |
 | `TherapyCompletion` | Completed session exercises, unique by date, session, and exercise. |
 | `Achievement` | Achievement definition, progress, tracking method, earned state, and awarded XP. Deleted achievements retain awarded XP. |
@@ -133,6 +174,40 @@ erDiagram
 ```
 
 Therapy session assignments and completions each have an auto-incrementing ID. Assignments reference their session and exercise; completions reference an assignment. The session/exercise pair and date/session/exercise triple remain unique. The other models are independent tables apart from the book relations shown above. Task award keys in `PointLedger` identify completed tasks without a foreign key. Available points are the sum of ledger entries; lifetime XP combines earned task points with achievement XP, so spending points does not reduce XP.
+
+```mermaid
+erDiagram
+    ROUTINE_TASK_COMPLETION {
+        date day PK
+        int task_id PK
+    }
+    POINT_LEDGER {
+        bigint id PK
+        int amount
+        string entry_type
+        string task_key UK
+        date task_date
+    }
+    GAMIFICATION_STATE {
+        boolean singleton PK
+        int earned_points
+    }
+    ACHIEVEMENT {
+        string id PK
+        string tracking
+        string task_id
+        int current
+        int target
+        int best_streak
+        date last_completed_day
+        int milestone_interval
+        int awarded_xp
+        datetime unlocked_at
+    }
+    ROUTINE_TASK_COMPLETION }o--o{ ACHIEVEMENT : "increments matching task or activity progress"
+    POINT_LEDGER }o--o{ ACHIEVEMENT : "increments points progress"
+    GAMIFICATION_STATE ||--o{ ACHIEVEMENT : "copies lifetime points when created"
+```
 
 Therapy awards use `pt:<date>:<session-id>:<exercise-id>` keys. The completion record is removed when unchecked, but its ledger award remains. Session assignments store the current point value; changes to it do not alter past ledger entries. The migration seeds the initial exercise and session definitions.
 
@@ -208,11 +283,13 @@ Combines an achievement's definition and progress in one row. The database enfor
 | `tier` | String | Rarity displayed in the UI: `Common`, `Rare`, `Epic`, or `Legendary`. |
 | `xp` | Integer | XP configured for each earned achievement milestone. |
 | `target` | Integer | Lifetime task points needed, or the next consecutive-day milestone. |
-| `current` | Integer; `0` | Automatically calculated points or current streak toward `target`. |
+| `current` | Integer; `0` | Persisted points or current streak toward `target`. Updated by completion/award writes. |
 | `icon` | String; `"award"` | Icon key used when displaying the achievement. |
 | `tracking` | String; `"points"` | `points` uses lifetime earned task points; `streak` uses a specific routine task; `activity_streak` counts days with any built-in task. |
 | `taskId` | String? | Numeric `RoutineTask` ID encoded as text, such as `"42"`; required for `streak` and null otherwise. |
 | `milestoneInterval` | Integer? | Streak milestone spacing; null for points achievements. |
+| `bestStreak` | Integer; `0` | Longest persisted streak used to award and advance streak milestones. It is not reduced when a completion is unchecked. |
+| `lastCompletedDay` | Date? | Last day counted in the current streak. It lets a consecutive completion add one or a gap restart at one. |
 | `reward` | String; `""` | Optional personal reward description; separate from shop rewards and the points ledger. |
 | `earnedAt` | Timestamp? | When the achievement was first earned; null means it is still in progress. Stored in the existing `unlocked_at` column. |
 | `awardedXp` | Integer; `0` | Total XP awarded, including each new streak record milestone. |

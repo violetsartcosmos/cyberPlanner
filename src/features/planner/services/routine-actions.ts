@@ -1,4 +1,5 @@
 import type { ActionFunctionArgs } from "react-router";
+import type { EarnedAchievement } from "../../../../shared/planner/gamification";
 import type { RoutineActionResult } from "../../../../shared/planner/types";
 import { routinePoints, type RoutineKind } from "../../../../shared/planner/routines";
 
@@ -35,7 +36,7 @@ export async function routineCompletionAction({ request, params }: ActionFunctio
     signal: request.signal,
   });
   if (!response.ok) return { status: response.status, error: (await response.json() as { error: string }).error };
-  const { earnedAchievements } = await response.json() as { earnedAchievements: string[] };
+  const { earnedAchievements } = await response.json() as { earnedAchievements: EarnedAchievement[] };
   return { status: response.status, earnedAchievements };
 }
 
@@ -54,5 +55,6 @@ export async function externalCompletionAction({ request, params }: ActionFuncti
     signal: request.signal,
   });
   if (!response.ok) return { status: response.status, error: (await response.json() as { error: string }).error };
-  return { status: response.status };
+  const { earnedAchievements } = await response.json() as { earnedAchievements: EarnedAchievement[] };
+  return { status: response.status, earnedAchievements };
 }

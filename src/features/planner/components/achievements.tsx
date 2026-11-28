@@ -7,7 +7,12 @@ import {
   Sword, Terminal, Trees, Trophy, Utensils,
 } from "lucide-react";
 import { useFetcher } from "react-router";
-import { achievementCategories, tiers, type Achievement } from "../../../../shared/planner/gamification";
+import {
+  achievementCategories,
+  earnedAchievementTitles,
+  tiers,
+  type Achievement,
+} from "../../../../shared/planner/gamification";
 import { routinesFor, type RoutineTask } from "../../../../shared/planner/routines";
 import type { AchievementActionResult } from "../../../../shared/planner/types";
 import { useNotification } from "@/components/notifications";
@@ -161,7 +166,7 @@ export function Achievements({ achievements, earned, routines }: {
       setDialogError("");
       setNoticeIsError(false);
       setNotice(fetcher.data.earnedAchievements?.length
-        ? `Achievement milestone earned: ${fetcher.data.earnedAchievements.join(", ")}!`
+        ? `Achievement milestone earned: ${earnedAchievementTitles(fetcher.data.earnedAchievements)}!`
         : fetcher.data.message as string);
     } else {
       const error = fetcher.data.error as string;

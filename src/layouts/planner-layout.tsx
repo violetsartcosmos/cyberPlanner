@@ -14,7 +14,6 @@ import type { AuthenticatedPlannerPage } from "@/features/planner/types/planner-
 import type { PlannerCalendarData } from "../../shared/planner/types";
 import { dayProgress } from "../../shared/planner/utils";
 import { routineGroupFor, routineWeekday } from "../../shared/planner/routines";
-import { useNotification } from "@/components/notifications";
 
 function getNavigationLabel(section: string) {
   for (const [path, label] of navigationSections) {
@@ -62,8 +61,6 @@ function AuthenticatedPlannerLayout({ page }: { page: AuthenticatedPlannerPage }
     throw new Error("Could not load dashboard task data.");
   }
   const pageHeadingSection = section === "quests" ? "calendar" : section;
-  useNotification(page.newlyEarned.length
-    ? `Achievement milestone earned: ${page.newlyEarned.join(", ")}!` : "", "notice");
 
   return (
     <div className={`app-shell authenticated-shell ${menuOpen ? "menu-expanded" : ""}`}>

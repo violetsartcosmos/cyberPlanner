@@ -38,10 +38,11 @@ test("routine and completion forms use URL identities, HTTP methods and mileston
       { status: 200, earnedAchievements: [] }],
     [therapyCompletionAction, { date: "2026-11-21", sessionId: "am", exerciseId: "glute" }, { completed: "true" },
       "/api/therapy/sessions/am/exercises/glute/completions/2026-11-21", "PUT", { completed: true },
-      { earnedAchievements: ["Milestone"] }, { status: 200, earnedAchievements: ["Milestone"] }],
+      { earnedAchievements: [{ id: "milestone", title: "Milestone", icon: "award", xp: 25 }] },
+      { status: 200, earnedAchievements: [{ id: "milestone", title: "Milestone", icon: "award", xp: 25 }] }],
     [externalCompletionAction, { date: "2026-11-21", source: "gmail", id: "a/b?c#d" }, { completed: "true" },
       "/api/external-tasks/gmail/a%2Fb%3Fc%23d/completion", "PUT", { date: "2026-11-21", completed: true },
-      { completed: true }, { status: 200 }],
+      { completed: true, earnedAchievements: [] }, { status: 200, earnedAchievements: [] }],
     [updateRoutineAction, { id: "12" }, { kind: "main" },
       "/api/routines/12", "PATCH", { kind: "main" }, { id: 12, kind: "main" },
       { status: 200, message: "Moved to main (50 pts)." }],
@@ -200,7 +201,10 @@ test("achievement and reward writes use resource URLs and statuses", async (t) =
         taskId: "3",
         reward: "A treat",
       });
-      return Response.json({ achievement: { id: "water" }, earnedAchievements: ["Water goal"] }, { status: 201 });
+      return Response.json({
+        achievement: { id: "water" },
+        earnedAchievements: [{ id: "water", title: "Water goal", icon: "award", xp: 25 }],
+      }, { status: 201 });
     }
     assert.equal(url, "/api/rewards/snacks/redemptions");
     assert.equal(options.method, "POST");
@@ -224,7 +228,7 @@ test("achievement and reward writes use resource URLs and statuses", async (t) =
   assert.deepEqual(await createAchievementAction({ request: achievementRequest, params: {} }), {
     status: 201,
     message: "Achievement created.",
-    earnedAchievements: ["Water goal"],
+    earnedAchievements: [{ id: "water", title: "Water goal", icon: "award", xp: 25 }],
   });
   assert.deepEqual(await redeemRewardAction({
     request: new Request("http://localhost/rewards/snacks/redemptions", { method: "POST" }),

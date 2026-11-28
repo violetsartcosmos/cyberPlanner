@@ -1,4 +1,4 @@
-import type { Achievement } from "./gamification";
+import type { Achievement, EarnedAchievement } from "./gamification";
 import type { RoutineGroup, RoutineTask } from "./routines";
 
 /** HTTP status and notification returned by quest form actions. */
@@ -13,7 +13,7 @@ export type RoutineActionResult = {
   status: number;
   message?: string;
   error?: string;
-  earnedAchievements?: string[];
+  earnedAchievements?: EarnedAchievement[];
 };
 
 /** HTTP feedback and immediate milestone awards from achievement creation. */
@@ -21,7 +21,7 @@ export type AchievementActionResult = {
   status: number;
   message?: string;
   error?: string;
-  earnedAchievements?: string[];
+  earnedAchievements?: EarnedAchievement[];
 };
 
 export type ExternalTask = {
@@ -89,7 +89,6 @@ export type ProfileSummary = {
   routineGroups: RoutineGroup[];
   achievements: Achievement[];
   totalXp: number;
-  newlyEarned: string[];
 };
 
 /** Routine, completion, synced-task, and achievement reads for calendar pages. */
@@ -113,5 +112,4 @@ export type SessionPage =
       selected: string;
       balance: number;
       totalXp: number;
-      newlyEarned: string[];
     };

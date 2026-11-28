@@ -14,7 +14,7 @@ Book requests that take a `path` require a non-empty path of at most 2,048 chara
 
 | Method and path | Description |
 | --- | --- |
-| `GET /api/session?date=...` | Loads sign-in/configuration state or authenticated app-shell data, including the selected date, balance, XP, and newly earned achievements. An invalid or omitted date defaults to today. |
+| `GET /api/session?date=...` | Loads sign-in/configuration state or authenticated app-shell data, including the selected date, balance, and XP. An invalid or omitted date defaults to today. |
 | `GET /api/planner/calendar?date=...` | Loads routine history, selected-date synced tasks, points, and achievement progress for the dashboard or calendar. |
 
 `GET /api/session` owns only shared shell state. Therapy, journal, quest,
@@ -126,12 +126,12 @@ These endpoints require a signed-in session. Dates use `YYYY-MM-DD`.
 | `GET /api/quest-templates` | Lists quest templates by track and position. |
 | `GET /api/quest-templates/accepted` | Lists template IDs already accepted by the signed-in user. |
 | `GET /api/external-tasks?date=...` | Lists active Google and Gmail tasks due on that date or without a due date. |
-| `PUT /api/external-tasks/{source}/{id}/completion` | Sets completion using `{"date":"YYYY-MM-DD","completed":true}`. Google tasks are also updated in Google. |
+| `PUT /api/external-tasks/{source}/{id}/completion` | Sets completion using `{"date":"YYYY-MM-DD","completed":true}` and returns newly earned achievements. Google tasks are also updated in Google. |
 | `GET /api/points?date=...` | Returns balance, points earned on the date, earned task keys, and recent redemptions. |
 | `GET /api/rewards` | Lists rewards and their server-defined costs. |
 | `POST /api/rewards/{id}/redemptions` | Redeems a reward; returns `409` if the balance is insufficient. |
 
-To create an achievement, send `title`, `description`, `category`, `tier`, integer `xp` and `target`, and `tracking` (`points` or `streak`). A streak also requires a routine `taskId`; `reward` is optional. Existing achievements cannot be edited. Creation returns `201` with `achievement` and `earnedAchievements`; the UI retains immediate milestone notifications. Point awards and redemptions remain ledger operations rather than arbitrary ledger edits.
+To create an achievement, send `title`, `description`, `category`, `tier`, integer `xp` and `target`, and `tracking` (`points` or `streak`). A streak also requires a routine `taskId`; `reward` is optional. Existing achievements cannot be edited. Creation returns `201` with `achievement` and `earnedAchievements`. Each `earnedAchievements` entry is a small `{id, title, icon, xp}` object, the same shape returned by routine, therapy, and synced-task completion mutations. Point awards and redemptions remain ledger operations rather than arbitrary ledger edits.
 
 ## Google Tasks and Gmail
 

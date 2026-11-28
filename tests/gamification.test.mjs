@@ -3,7 +3,10 @@ import test from "node:test";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createMemoryRouter, RouterProvider } from "react-router";
-import { refreshAchievements } from "../server/gamification/service.ts";
+import {
+  advancePointAchievements,
+  advanceStreakAchievements,
+} from "../server/gamification/progress.ts";
 import { Achievements } from "../src/features/planner/components/achievements.tsx";
 import { QuestLog } from "../src/features/planner/components/quest-log.tsx";
 import { plannerCalendarLoader } from "../src/features/planner/services/planner-calendar-route.ts";
@@ -14,20 +17,21 @@ import { questBoardLoader } from "../src/features/planner/services/quest-actions
 import { rewardsLoader } from "../src/features/planner/services/gamification-actions.ts";
 import { NotificationProvider } from "../src/components/notifications.tsx";
 
-function fixture(achievements, days = [], points = 0) {
-  const state = { points };
-  const morningTitles = ["Stretch & PT", "Affirmations", "Water", "Meds", "Lights", "Music", "Brush teeth", "Wash face", "Shower", "Hair", "Lotion", "Get dressed", "Breakfast", "Make bed", "Prep bag", "Workout"];
-  const routineRows = morningTitles.map((title, slot) => ({ id: slot + 1, list: "morning", weekday: null, title, kind: "side", points: 10 }));
+function fixture(achievements, completions = [], points = 0) {
   const client = {
     achievement: {
-      findMany: async () => achievements,
+      findMany: async ({ where }) => achievements.filter((achievement) =>
+        !achievement.deleted
+        && achievement.tracking === where.tracking
+        && (where.taskId === undefined || achievement.taskId === where.taskId)
+        && (where.earnedAt !== null || achievement.earnedAt === where.earnedAt)
+      ),
       update: async ({ where, data }) => Object.assign(achievements.find((item) => item.id === where.id), data),
     },
-    routineTaskCompletion: { findMany: async () => days.flatMap(({ day, checks }) => checks.map(({ taskId }) => ({ day, taskId }))) },
+    routineTaskCompletion: { findMany: async () => completions },
     pointLedger: { aggregate: async () => ({ _sum: { amount: state.points } }) },
-    routineTask: { findMany: async () => [...routineRows, { id: 17, list: "night", weekday: null, title: "Lights out", kind: "side", points: 10 }] },
-    routineGroup: { findMany: async () => [] },
   };
+  const state = { points };
   return { client, state };
 }
 
@@ -45,7 +49,7 @@ test("the session loader accepts the reduced app-shell response", async (t) => {
   const page = {
     authenticated: true, email: "planner@example.test", today: "2026-11-21",
     selected: "2026-11-21", balance: 12,
-    newlyEarned: [], totalXp: 0,
+    totalXp: 0,
   };
   t.mock.method(globalThis, "fetch", async () => Response.json(page));
   assert.deepEqual(await sessionLoader({ request: new Request("http://localhost/physical-therapy") }), page);
@@ -97,7 +101,7 @@ test("the dashboard and calendar loader requests one selected-date page summary"
     requestedUrls.push({ input, signal: options.signal });
     return Response.json({
       checks: { "2026-11-21": ["1"] }, routines: [], routineGroups: [],
-      achievements: [], totalXp: 125, newlyEarned: [], tasks: [],
+      achievements: [], totalXp: 125, tasks: [],
       earnedTaskKeys: [], todayPoints: 20,
     });
   });
@@ -154,12 +158,12 @@ test("the profile loader reads only profile-owned resources", async (t) => {
     requestedUrl = input;
     return Response.json({
       checks: {}, routines: [], routineGroups: [], achievements: [],
-      totalXp: 125, newlyEarned: [],
+      totalXp: 125,
     });
   });
   assert.deepEqual(
     await profileLoader({ request: new Request("http://localhost/profile?date=2026-11-23") }),
-    { checks: {}, routines: [], routineGroups: [], achievements: [], totalXp: 125, newlyEarned: [] },
+    { checks: {}, routines: [], routineGroups: [], achievements: [], totalXp: 125 },
   );
   assert.equal(requestedUrl, "/api/profile");
 });
@@ -187,93 +191,62 @@ test("page-owned loaders propagate errors and cancellation without unrelated req
   }
 });
 
-test("points milestones use lifetime earned points and award XP only once", async () => {
-  const achievement = { id: "points", title: "Points", tracking: "points", target: 100, current: 0, xp: 25, earnedAt: null, awardedXp: 0 };
-  const { client, state } = fixture([achievement], [], 90);
-  assert.deepEqual(await refreshAchievements(client, "2026-11-21"), []);
-  assert.equal(achievement.current, 90);
-  state.points = 100;
-  assert.deepEqual(await refreshAchievements(client, "2026-11-21"), ["Points"]);
+test("points achievements increment from newly inserted awards and award XP once", async () => {
+  const achievement = {
+    id: "points", title: "Points", tracking: "points", target: 100,
+    current: 90, xp: 25, icon: "award", earnedAt: null, awardedXp: 0, deleted: false,
+  };
+  const { client } = fixture([achievement]);
+  assert.deepEqual(await advancePointAchievements(client, 10), [
+    { id: "points", title: "Points", icon: "award", xp: 25 },
+  ]);
   assert.equal(achievement.awardedXp, 25);
   assert.equal(achievement.current, 100);
   assert.ok(achievement.earnedAt instanceof Date);
-  state.points = 150;
-  assert.deepEqual(await refreshAchievements(client, "2026-11-21"), []);
+  assert.deepEqual(await advancePointAchievements(client, 50), []);
   assert.equal(achievement.awardedXp, 25);
 });
 
-test("streak milestones increase and award XP once per new record, including backfilled milestones", async () => {
-  const achievement = { id: "water", title: "Water", tracking: "streak", taskId: "3", milestoneInterval: 3, target: 3, current: 0, xp: 50, earnedAt: null, awardedXp: 0 };
-  const days = Array.from({ length: 7 }, (_, index) => ({
-    day: new Date(`2026-11-${String(15 + index).padStart(2, "0")}T00:00:00Z`),
-    checks: [{ taskId: 3 }],
-  }));
-  const { client } = fixture([achievement], days);
-  assert.deepEqual(await refreshAchievements(client, "2026-11-17"), ["Water"]);
+test("streak achievements increment by day and subtract the latest uncheck", async () => {
+  const achievement = {
+    id: "water", title: "Water", tracking: "streak", taskId: "3",
+    milestoneInterval: 3, target: 3, current: 0, bestStreak: 0,
+    lastCompletedDay: null, xp: 50, icon: "droplet", earnedAt: null, awardedXp: 0, deleted: false,
+  };
+  const { client } = fixture([achievement]);
+  assert.deepEqual(await advanceStreakAchievements(client, "2026-11-15", true, "3"), []);
+  assert.deepEqual(await advanceStreakAchievements(client, "2026-11-16", true, "3"), []);
+  assert.deepEqual(await advanceStreakAchievements(client, "2026-11-17", true, "3"), [
+    { id: "water", title: "Water", icon: "droplet", xp: 50 },
+  ]);
   assert.equal(achievement.current, 3);
+  assert.equal(achievement.bestStreak, 3);
   assert.equal(achievement.target, 6);
   assert.equal(achievement.awardedXp, 50);
   const earnedAt = achievement.earnedAt;
-  assert.deepEqual(await refreshAchievements(client, "2026-11-21"), ["Water"]);
-  assert.equal(achievement.current, 7);
-  assert.equal(achievement.target, 9);
-  assert.equal(achievement.awardedXp, 100);
-  assert.equal(achievement.earnedAt, earnedAt);
-  assert.deepEqual(await refreshAchievements(client, "2026-11-21"), []);
-  days[3].checks = [];
-  await refreshAchievements(client, "2026-11-22");
+  assert.deepEqual(await advanceStreakAchievements(client, "2026-11-18", true, "3"), []);
+  assert.deepEqual(await advanceStreakAchievements(client, "2026-11-18", false, "3"), []);
   assert.equal(achievement.current, 3);
-  assert.equal(achievement.target, 9);
-  assert.equal(achievement.awardedXp, 100);
-  await refreshAchievements(client, "2026-11-23");
-  assert.equal(achievement.current, 0);
+  assert.equal(achievement.bestStreak, 4);
+  assert.equal(achievement.target, 6);
+  assert.equal(achievement.awardedXp, 50);
+  assert.equal(achievement.earnedAt, earnedAt);
 });
 
-test("activity streak counts built-in checks, not invalid or future tasks", async () => {
-  const achievement = { id: "active", title: "Active", tracking: "activity_streak", taskId: null, milestoneInterval: 2, target: 2, current: 0, xp: 10, earnedAt: null, awardedXp: 0 };
-  const days = [
-    { day: new Date("2026-11-20T00:00:00Z"), checks: [{ taskId: 1 }] },
-    { day: new Date("2026-11-21T00:00:00Z"), checks: [] },
-    { day: new Date("2026-11-22T00:00:00Z"), checks: [{ taskId: 17 }] },
-  ];
-  const { client } = fixture([achievement], days);
-  assert.deepEqual(await refreshAchievements(client, "2026-11-21"), []);
+test("activity streak increments once when a day becomes active", async () => {
+  const achievement = {
+    id: "active", title: "Active", tracking: "activity_streak", taskId: null,
+    milestoneInterval: 2, target: 2, current: 0, bestStreak: 0,
+    lastCompletedDay: null, xp: 10, icon: "flame", earnedAt: null, awardedXp: 0, deleted: false,
+  };
+  const { client } = fixture([achievement]);
+  assert.deepEqual(await advanceStreakAchievements(client, "2026-11-20", true, null), []);
   assert.equal(achievement.current, 1);
-  days[1].checks = [{ taskId: 17 }];
-  assert.deepEqual(await refreshAchievements(client, "2026-11-21"), ["Active"]);
+  assert.deepEqual(await advanceStreakAchievements(client, "2026-11-21", true, null), [
+    { id: "active", title: "Active", icon: "flame", xp: 10 },
+  ]);
   assert.equal(achievement.target, 4);
-});
-
-test("multiple streaks use shared completion history", async () => {
-  const base = { tracking: "streak", milestoneInterval: 3, target: 3, current: 0, xp: 10, earnedAt: null, awardedXp: 0 };
-  const achievements = [
-    { ...base, id: "water", title: "Water", taskId: "3" },
-    { ...base, id: "walk", title: "Walk", taskId: "4" },
-    { ...base, id: "water-again", title: "Water again", taskId: "3" },
-  ];
-  const days = [
-    { day: new Date("2026-11-20T00:00:00Z"), checks: [{ taskId: 3 }] },
-    { day: new Date("2026-11-21T00:00:00Z"), checks: [{ taskId: 3 }, { taskId: 4 }] },
-  ];
-  const { client } = fixture(achievements, days);
-  client.routineTaskCompletion.findMany = () => { throw new Error("Completion history should be reused"); };
-  await refreshAchievements(client, "2026-11-21", days.flatMap(({ day, checks }) => checks.map(({ taskId }) => ({ day, taskId }))));
-  assert.deepEqual(achievements.map((item) => item.current), [2, 1, 2]);
-});
-
-test("a long recorded streak awards every missed milestone exactly once", async () => {
-  const achievement = { id: "week", title: "Week", tracking: "activity_streak", taskId: null, milestoneInterval: 7, target: 7, current: 0, xp: 50, earnedAt: null, awardedXp: 0 };
-  const days = Array.from({ length: 14 }, (_, index) => ({
-    day: new Date(`2026-11-${String(index + 1).padStart(2, "0")}T00:00:00Z`),
-    checks: [{ taskId: 1 }],
-  }));
-  const { client } = fixture([achievement], days);
-  assert.deepEqual(await refreshAchievements(client, "2026-11-14"), ["Week"]);
-  assert.equal(achievement.current, 14);
-  assert.equal(achievement.target, 21);
-  assert.equal(achievement.awardedXp, 100);
-  await refreshAchievements(client, "2026-11-14");
-  assert.equal(achievement.awardedXp, 100);
+  assert.equal(achievement.awardedXp, 10);
 });
 
 test("achievement cards show earned and in-progress status without manual controls", () => {

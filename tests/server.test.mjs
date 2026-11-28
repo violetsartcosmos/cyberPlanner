@@ -11,8 +11,17 @@ test("routine completion returns checked task IDs", async () => {
   const checkedTaskIds = new Set([2]);
   const client = {
     routineTaskCompletion: {
-      upsert: async () => { checkedTaskIds.add(5); },
-      deleteMany: async () => { checkedTaskIds.delete(5); },
+      count: async () => checkedTaskIds.size,
+      createMany: async () => {
+        const count = checkedTaskIds.has(5) ? 0 : 1;
+        checkedTaskIds.add(5);
+        return { count };
+      },
+      deleteMany: async () => {
+        const count = checkedTaskIds.has(5) ? 1 : 0;
+        checkedTaskIds.delete(5);
+        return { count };
+      },
       findMany: async () => [...checkedTaskIds].sort((first, second) => first - second)
         .map((taskId) => ({ taskId })),
     },
@@ -36,10 +45,14 @@ test("routine completion returns checked task IDs", async () => {
           return `export const findRoutine = async () => ({ id: 5, points: 10 });`;
         }
         if (path.endsWith("/server/points/service.ts")) {
-          return `export const awardTaskPoints = async () => {};`;
+          return `export const awardTaskPoints = async () => ({ awarded: true, earnedAchievements: [{ id: "milestone", title: "Milestone", icon: "award", xp: 25 }] });`;
         }
-        if (path.endsWith("/server/gamification/service.ts")) {
-          return `export const refreshAchievements = async () => ["Milestone"];`;
+        if (path.endsWith("/server/gamification/progress.ts")) {
+          return `
+            export const advanceStreakAchievements = async () => [];
+            export const uniqueEarnedAchievements = (achievements) =>
+              [...new Map(achievements.map((achievement) => [achievement.id, achievement])).values()];
+          `;
         }
       },
     }],
@@ -48,10 +61,11 @@ test("routine completion returns checked task IDs", async () => {
   try {
     const { setRoutineCompletion } = await vite.ssrLoadModule("/server/routines/service.ts");
     assert.deepEqual(await setRoutineCompletion("2026-11-23", "5", true), {
-      checkedTaskIds: ["2", "5"], earnedAchievements: ["Milestone"],
+      checkedTaskIds: ["2", "5"],
+      earnedAchievements: [{ id: "milestone", title: "Milestone", icon: "award", xp: 25 }],
     });
     assert.deepEqual(await setRoutineCompletion("2026-11-23", "5", false), {
-      checkedTaskIds: ["2"], earnedAchievements: ["Milestone"],
+      checkedTaskIds: ["2"], earnedAchievements: [],
     });
   } finally {
     await vite.close();

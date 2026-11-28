@@ -12,6 +12,12 @@ import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
+from app.achievements import (
+    EarnedAchievement,
+    advance_point_achievements,
+    advance_streak_achievements,
+    unique_earned_achievements,
+)
 from app.database import get_connection
 
 router = APIRouter(prefix="/api/v1", tags=["tasks"])
@@ -141,9 +147,9 @@ def set_task_completion(
     awarded by this request (zero when no new award was inserted). An invalid
     ID returns HTTP 400; a well-formed ID with no matching routine returns 404.
 
-    This parallels setBuiltinTaskCompletion in server/planner/service.ts and
-    awardTaskPoints in server/points/service.ts. Unlike Node, this function
-    does not refresh achievements or return newly earned achievements yet.
+    This parallels Node's routine completion transaction and awardTaskPoints
+    operation. New awards and completion transitions increment persisted
+    achievement progress in the same transaction.
     """
     id = parse_id(task_id)
     if id is None:
@@ -170,19 +176,27 @@ def set_task_completion(
         if routine is None:
             raise HTTPException(status_code=404, detail="That planner task is invalid.")
 
+        completed_on_day = connection.execute(
+            "SELECT COUNT(*) AS count FROM routine_task_completions WHERE day = %s",
+            (request.date,),
+        ).fetchone()["count"]
+        completion_changed = False
         if request.completed:
-            connection.execute(
+            completion = connection.execute(
                 """
                 INSERT INTO routine_task_completions (day, task_id) VALUES (%s, %s)
-                ON CONFLICT DO NOTHING
+                ON CONFLICT DO NOTHING RETURNING task_id
                 """,
                 (request.date, id),
-            )
+            ).fetchone()
+            completion_changed = completion is not None
         else:
-            connection.execute(
-                "DELETE FROM routine_task_completions WHERE day = %s AND task_id = %s",
+            completion = connection.execute(
+                "DELETE FROM routine_task_completions "
+                "WHERE day = %s AND task_id = %s RETURNING task_id",
                 (request.date, id),
-            )
+            ).fetchone()
+            completion_changed = completion is not None
         checks = [
             str(row["task_id"])
             for row in connection.execute(
@@ -192,6 +206,7 @@ def set_task_completion(
         ]
 
         awarded_points = 0
+        earned_achievements: list[EarnedAchievement] = []
         if request.completed:
             # The partial unique index on earn task_key prevents a second award.
             # Unchecking removes the check but deliberately keeps the award.
@@ -206,6 +221,31 @@ def set_task_completion(
             ).fetchone()
             if award is not None:
                 awarded_points = routine["points"]
+                earned_achievements.extend(
+                    advance_point_achievements(connection, awarded_points)
+                )
+        if completion_changed:
+            earned_achievements.extend(
+                advance_streak_achievements(
+                    connection, request.date, request.completed, task_id
+                )
+            )
+            remaining_on_day = connection.execute(
+                "SELECT COUNT(*) AS count "
+                "FROM routine_task_completions WHERE day = %s",
+                (request.date,),
+            ).fetchone()["count"]
+            if (
+                request.completed
+                and completed_on_day == 0
+                or not request.completed
+                and remaining_on_day == 0
+            ):
+                earned_achievements.extend(
+                    advance_streak_achievements(
+                        connection, request.date, request.completed, None
+                    )
+                )
 
     return {
         "ok": True,
@@ -214,4 +254,5 @@ def set_task_completion(
         "completed": request.completed,
         "checks": checks,
         "awardedPoints": awarded_points,
+        "earnedAchievements": unique_earned_achievements(earned_achievements),
     }

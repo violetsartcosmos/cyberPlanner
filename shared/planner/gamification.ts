@@ -5,6 +5,17 @@ export const achievementCategories = [
 export const tiers = ["Common", "Rare", "Epic", "Legendary"] as const;
 export const questKinds = ["side", "main", "boss"] as const;
 
+export type EarnedAchievement = {
+  id: string;
+  title: string;
+  icon: string;
+  xp: number;
+};
+
+export function earnedAchievementTitles(achievements: EarnedAchievement[]) {
+  return achievements.map((achievement) => achievement.title).join(", ");
+}
+
 export type Achievement = {
   id: string;
   title: string;
@@ -19,6 +30,8 @@ export type Achievement = {
   tracking: string;
   taskId: string | null;
   milestoneInterval: number | null;
+  bestStreak: number;
+  lastCompletedDay: string | null;
   reward: string;
   earnedAt: string | null;
 };

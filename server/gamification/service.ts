@@ -1,9 +1,8 @@
-import type { Prisma } from "../generated/prisma/client";
 import { dateString, getDatabase, serializableTransaction } from "../db/client";
 import { awardTaskPoints } from "../points/service";
 import { loadRoutines, routineId } from "../routines/definitions";
-import { streaks } from "../../shared/planner/profile";
-import { dateKey, dayProgress, parseDate } from "../../shared/planner/utils";
+import { dateKey } from "../../shared/planner/utils";
+import { earnedAchievementSummary } from "./progress";
 
 export type AchievementInput = {
   title: string;
@@ -25,97 +24,10 @@ export type QuestInput = {
   points: number;
 };
 
-type RoutineCompletion = { day: Date; taskId: number };
-
-export async function refreshAchievements(client: Prisma.TransactionClient, today: string, completions?: RoutineCompletion[]) {
-  const [achievements, checks, taskPoints] = await Promise.all([
-    client.achievement.findMany({ where: { deleted: false } }),
-    completions ?? client.routineTaskCompletion.findMany(),
-    client.pointLedger.aggregate({ where: { entryType: "earn" }, _sum: { amount: true } }),
-  ]);
-  const earnedAchievements: string[] = [];
-  let streakResults: Map<string, ReturnType<typeof streaks>> | undefined;
-  for (const achievement of achievements) {
-    if (achievement.tracking === "points") {
-      if (achievement.earnedAt) continue;
-      const current = Math.min(taskPoints._sum.amount ?? 0, achievement.target);
-      const earned = current >= achievement.target;
-      if (earned || current !== achievement.current) {
-        await client.achievement.update({
-          where: { id: achievement.id },
-          data: { current, ...(earned ? { earnedAt: new Date(), awardedXp: achievement.xp } : {}) },
-        });
-        if (earned) earnedAchievements.push(achievement.title);
-      }
-      continue;
-    }
-    if (achievement.tracking !== "streak" && achievement.tracking !== "activity_streak") {
-      throw new Error("Stored achievement tracking is invalid.");
-    }
-    if (!achievement.milestoneInterval || achievement.milestoneInterval < 1) {
-      throw new Error("Stored achievement milestone interval is invalid.");
-    }
-    if (!streakResults) {
-      const taskIds = new Set(achievements.flatMap((item) =>
-        item.tracking === "streak" && item.taskId !== null ? [item.taskId] : []
-      ));
-      const taskDates = new Map([...taskIds].map((id) => [id, [] as string[]]));
-      const activityDates: string[] = [];
-      const hasActivityStreak = achievements.some((item) => item.tracking === "activity_streak");
-      const routines = hasActivityStreak ? (await loadRoutines(client)).routines : [];
-      const checksByDate = new Map<string, string[]>();
-      for (const check of checks) {
-        const date = dateString(check.day);
-        const taskId = String(check.taskId);
-        taskDates.get(taskId)?.push(date);
-        if (!checksByDate.has(date)) checksByDate.set(date, []);
-        checksByDate.get(date)!.push(taskId);
-      }
-      if (hasActivityStreak) {
-        for (const [date, taskIds] of checksByDate) {
-          if (dayProgress(parseDate(date), taskIds, routines).completed > 0) activityDates.push(date);
-        }
-      }
-      streakResults = new Map();
-      for (const [taskId, dates] of taskDates) {
-        streakResults.set(JSON.stringify(["streak", taskId]), streaks(dates, today));
-      }
-      streakResults.set(JSON.stringify(["streak", null]), streaks([], today));
-      if (hasActivityStreak) {
-        const activity = streaks(activityDates, today);
-        for (const item of achievements) {
-          if (item.tracking === "activity_streak") streakResults.set(JSON.stringify([item.tracking, item.taskId]), activity);
-        }
-      }
-    }
-    const result = streakResults.get(JSON.stringify([achievement.tracking, achievement.taskId]));
-    if (!result) throw new Error("Could not calculate achievement streak.");
-    const milestones = result.best >= achievement.target
-      ? Math.floor((result.best - achievement.target) / achievement.milestoneInterval) + 1
-      : 0;
-    const target = achievement.target + milestones * achievement.milestoneInterval;
-    const current = Math.min(result.current, target);
-    if (milestones || current !== achievement.current) {
-      await client.achievement.update({
-        where: { id: achievement.id },
-        data: {
-          current, target,
-          ...(milestones ? {
-            earnedAt: achievement.earnedAt ?? new Date(),
-            awardedXp: achievement.awardedXp + milestones * achievement.xp,
-          } : {}),
-        },
-      });
-      if (milestones) earnedAchievements.push(achievement.title);
-    }
-  }
-  return earnedAchievements;
-}
-
 export async function getGamification(today: string) {
+  void today;
   return serializableTransaction(async (client) => {
     const completions = await client.routineTaskCompletion.findMany({ orderBy: [{ day: "asc" }, { taskId: "asc" }] });
-    const newlyEarned = await refreshAchievements(client, today, completions);
     const [achievements, quests, taskXp, achievementXp, { routines, routineGroups }] = await Promise.all([
       client.achievement.findMany({ where: { deleted: false }, orderBy: { createdAt: "asc" } }),
       client.quest.findMany({ where: { deleted: false }, orderBy: { createdAt: "desc" } }),
@@ -124,16 +36,16 @@ export async function getGamification(today: string) {
       loadRoutines(client),
     ]);
     return {
-      achievements: achievements.map(({ earnedAt, ...achievement }) => ({
+      achievements: achievements.map(({ earnedAt, lastCompletedDay, ...achievement }) => ({
         ...achievement,
         earnedAt: earnedAt?.toISOString() ?? null,
+        lastCompletedDay: lastCompletedDay?.toISOString() ?? null,
       })),
       quests: quests.map(({ completedAt, ...quest }) => ({
         ...quest,
         completedAt: completedAt?.toISOString() ?? null,
       })),
       totalXp: (taskXp._sum.amount ?? 0) + (achievementXp._sum.awardedXp ?? 0),
-      newlyEarned,
       completions,
       routines,
       routineGroups,
@@ -152,54 +64,59 @@ export async function saveAchievement(id: string | null, input: AchievementInput
         throw new Error("Choose a valid routine task.");
       }
     }
+    const state = await client.gamificationState.findUnique({
+      where: { singleton: true },
+    });
+    const current = tracking === "points"
+      ? Math.min(state?.earnedPoints ?? 0, input.target)
+      : 0;
+    const earned = tracking === "points" && current >= input.target;
     const achievement = await client.achievement.create({ data: {
       title: input.title.trim(), description: input.description.trim(),
       category: input.category.trim(), tier: input.tier.trim(),
       xp: input.xp, target: input.target, tracking,
       taskId, reward: (input.reward ?? "").trim(),
       milestoneInterval: tracking === "streak" ? input.target : null,
+      current,
+      earnedAt: earned ? new Date() : null,
+      awardedXp: earned ? input.xp : 0,
     } });
-    // A new achievement may already be earned. Refresh and reread it so the
-    // response includes its current progress and awarded XP.
-    const earnedAchievements = await refreshAchievements(client, dateKey(new Date()));
-    const saved = await client.achievement.findUniqueOrThrow({ where: { id: achievement.id } });
-    return { achievement: saved, earnedAchievements };
+    return {
+      achievement,
+      earnedAchievements: earned ? [earnedAchievementSummary(achievement)] : [],
+    };
   });
 }
 
 /**
- * Refreshes achievements and calculates the XP total used by the shared shell.
+ * Calculates the XP total used by the shared shell from persisted awards.
  * @param today - The date used to refresh date-dependent achievement progress.
- * @returns The XP total and milestones earned during this read.
+ * @returns The XP total; read-only requests never report newly earned milestones.
  */
 export async function getSessionHeaderSummary(today: string) {
+  void today;
   return serializableTransaction(async (client) => {
-    const completions = await client.routineTaskCompletion.findMany({
-      orderBy: [{ day: "asc" }, { taskId: "asc" }],
-    });
-    const newlyEarned = await refreshAchievements(client, today, completions);
     const [taskXp, achievementXp] = await Promise.all([
       client.pointLedger.aggregate({ where: { entryType: "earn" }, _sum: { amount: true } }),
       client.achievement.aggregate({ _sum: { awardedXp: true } }),
     ]);
     return {
       totalXp: (taskXp._sum.amount ?? 0) + (achievementXp._sum.awardedXp ?? 0),
-      newlyEarned,
     };
   });
 }
 
 /**
- * Builds the profile's completion history, achievement progress, and XP total.
+ * Builds the profile's persisted completion history, achievement progress, and XP total.
  * @param today - The date used to refresh date-dependent achievement progress.
  * @returns The profile resources without quests or selected-date task state.
  */
 export async function getProfileSummary(today: string) {
+  void today;
   return serializableTransaction(async (client) => {
     const completions = await client.routineTaskCompletion.findMany({
       orderBy: [{ day: "asc" }, { taskId: "asc" }],
     });
-    const newlyEarned = await refreshAchievements(client, today, completions);
     const [achievements, taskXp, achievementXp, { routines, routineGroups }] = await Promise.all([
       client.achievement.findMany({ where: { deleted: false }, orderBy: { createdAt: "asc" } }),
       client.pointLedger.aggregate({ where: { entryType: "earn" }, _sum: { amount: true } }),
@@ -215,12 +132,12 @@ export async function getProfileSummary(today: string) {
       checks,
       routines,
       routineGroups,
-      achievements: achievements.map(({ earnedAt, ...achievement }) => ({
+      achievements: achievements.map(({ earnedAt, lastCompletedDay, ...achievement }) => ({
         ...achievement,
         earnedAt: earnedAt?.toISOString() ?? null,
+        lastCompletedDay: lastCompletedDay?.toISOString() ?? null,
       })),
       totalXp: (taskXp._sum.amount ?? 0) + (achievementXp._sum.awardedXp ?? 0),
-      newlyEarned,
     };
   });
 }
@@ -232,7 +149,15 @@ export async function listQuests() {
 }
 
 export async function listAchievements() {
-  return getDatabase().achievement.findMany({ where: { deleted: false }, orderBy: { createdAt: "asc" } });
+  const achievements = await getDatabase().achievement.findMany({
+    where: { deleted: false },
+    orderBy: { createdAt: "asc" },
+  });
+  return achievements.map(({ earnedAt, lastCompletedDay, ...achievement }) => ({
+    ...achievement,
+    earnedAt: earnedAt?.toISOString() ?? null,
+    lastCompletedDay: lastCompletedDay?.toISOString() ?? null,
+  }));
 }
 
 /**

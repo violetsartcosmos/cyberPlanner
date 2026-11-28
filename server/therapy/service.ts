@@ -1,7 +1,6 @@
 import { databaseDate, getDatabase, serializableTransaction } from "../db/client";
-import { refreshAchievements } from "../gamification/service";
 import { awardTaskPoints } from "../points/service";
-import { dateKey } from "../../shared/planner/utils";
+import type { EarnedAchievement } from "../../shared/planner/gamification";
 
 /**
  * Loads therapy sessions, their exercises and completed checks, and earned points for a date.
@@ -38,13 +37,13 @@ export async function getTherapyPlan(date: string) {
 }
 
 /**
- * Checks or unchecks a session exercise and refreshes today's achievements.
+ * Checks or unchecks a session exercise and updates persisted achievement progress.
  * Each exercise earns points once per session and date; unchecking keeps those points.
  * @param date - Exercise completion date in YYYY-MM-DD format.
  * @param sessionId - The therapy session containing the exercise.
  * @param exerciseId - The exercise to check or uncheck.
  * @param completed - Whether the exercise should be checked.
- * @returns An object containing the names of newly earned achievements.
+ * @returns An object containing newly earned achievement summaries.
  */
 export async function setTherapyCompletion(date: string, sessionId: string, exerciseId: string, completed: boolean) {
   return serializableTransaction(async (client) => {
@@ -53,17 +52,23 @@ export async function setTherapyCompletion(date: string, sessionId: string, exer
     });
     if (!assignment) throw new Error("That physical therapy exercise is invalid.");
     const day = databaseDate(date);
+    let earnedAchievements: EarnedAchievement[] = [];
     if (completed) {
       await client.therapyCompletion.upsert({
         where: { day_sessionId_exerciseId: { day, sessionId, exerciseId } },
         create: { day, sessionId, exerciseId },
         update: {},
       });
-      await awardTaskPoints(client, `pt:${date}:${sessionId}:${exerciseId}`, date, assignment.points);
+      const award = await awardTaskPoints(
+        client,
+        `pt:${date}:${sessionId}:${exerciseId}`,
+        date,
+        assignment.points,
+      );
+      earnedAchievements = award.earnedAchievements;
     } else {
       await client.therapyCompletion.deleteMany({ where: { day, sessionId, exerciseId } });
     }
-    const earnedAchievements = await refreshAchievements(client, dateKey(new Date()));
     return { earnedAchievements };
   });
 }

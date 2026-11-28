@@ -135,9 +135,9 @@ Status: complete.
 - [X] Keep cross-resource snapshot assembly in the planner page layer.
 - [X] Verify existing API contracts and one-time awards; update related docs.
 
-Routine definitions stay separate from completion writes because achievement
-calculations read definitions, while completion writes refresh achievements.
-This avoids a circular dependency between routine writes and gamification.
+Routine definitions stay separate from completion writes. Writes update
+persisted achievement counters directly; reads assemble those counters without
+reloading historical completion data.
 
 ### 1b. Complete journal CRUD as the React/Node learning slice
 
@@ -203,17 +203,12 @@ numeric journal content and zero-point quests are expected rejection checks.
 - [X] Keep planner actions and dispatch as temporary form adapters during
   migration; remove them after their final consumers are gone.
 
-**Achievement refresh caveat:** `getGamification` currently recalculates and can
-award achievements during a planner page read. Do not silently remove this
-behavior when splitting loaders. Separate refresh from read-only queries only
-after completion, import/synchronization, and date-dependent streak behavior
-have equivalent coverage.
-
 Status: implemented. Resource routes now own quest, achievement, template,
 points, reward, book, and calendar HTTP handling. The planner snapshot requires
 routine completions and selected-date tasks from its caller, while continuing
-to query journals and reuse the already-loaded task/completion results.
-Achievement refresh on planner reads remains unchanged.
+to query journals and reuse the already-loaded task/completion results. The
+later incremental-achievement refactor removed progress mutations from planner
+reads.
 
 ### 4. Finish UI resource writes
 
@@ -328,9 +323,8 @@ combined planner request merely because the shared layout is convenient.
   root while dashboard/calendar reads are owned by their nested page loader.
   Anonymous configuration errors keep the sign-in shell; the calendar API
   requires a valid session before reading authenticated resources.
-- Keep the achievement-refresh behavior on reads until a purpose-built summary
-  has tests proving that date-dependent streaks and newly earned milestones
-  remain equivalent.
+- Keep achievement reads side-effect free. Completion and award writes own
+  milestone progress and XP updates.
 - [ ] Define loader-level fixtures and tests for every page: selected date, API
   error, request cancellation, revalidation after that page's writes, and no
   request for unrelated page resources.
@@ -349,10 +343,9 @@ points and achievement progress; these fields are no longer in the root
 session response. Quest-board and rewards reads are also page-owned, the old
 `/api/planner` aggregate and intent dispatcher are removed, and `/api/session`
 now serves only shared shell and sign-in state. The dashboard/calendar summary
-remains because those pages share its selected-date reads. No compatibility
-query parameter was introduced. Preserve selected-date navigation and
-achievement refresh behavior on reads until equivalent write/streak coverage
-exists. Do not run write tests against the normal app database.
+remains because those pages share its selected-date reads. No compatibility query parameter was introduced. Achievement progress is
+persisted by completion and award writes, so profile/calendar reads no longer
+recalculate history. Do not run write tests against the normal app database.
 
 The session-shell cleanup replaced `GET /api/planner` with `GET /api/session`,
 removed the unused server intent dispatcher and its action adapters, and moved
@@ -402,8 +395,9 @@ running those checks. They do not block an isolated Python learning slice.
   Direct API and Vite-proxy checks passed, and authenticated dashboard,
   calendar-owned summary, quest log, therapy, and journal pages loaded without
   the earlier `404` or invalid-date failures.
-- [X] Keep the existing achievement refresh on shell/profile/calendar reads.
-  A later read-only redesign is separate from the Python port.
+- [X] Replace achievement refresh on shell/profile/calendar reads with
+  persisted point, streak, best-streak, and last-completion counters updated by
+  writes. Node and the experimental Python completion paths use the same model.
 
 Status: complete. The focused loader/action suite, server contract suite,
 typecheck, production build, and disposable database integration suite pass.
@@ -504,36 +498,181 @@ and Python remained disconnected from React.
 
 #### 6d. Subsequent resource slices
 
-Each row is its own bounded implementation task, not one large port. Existing
-experimental task and point handlers are prior art, not finished equivalents.
-Port point-award primitives and achievement refresh with the first completion
-write that needs them; do not switch a completion route before those dependent
-effects are equivalent. Only Journals is a full simple CRUD learning exercise;
-do not invent definition editing or ledger CRUD the Node API does not expose.
+Implement these as separate learning slices, never as one large port. For each
+slice, finish the route contract, focused fake-connection/provider tests,
+disposable-database validation when applicable, and then mount it. A skeleton
+is not proof of parity: every new skeleton stays unmounted and returns `501`
+until its operations and acceptance checks are complete. Existing experimental
+`/api/v1` task and point handlers are prior art, not finished equivalents.
 
-| Resource | Existing Node API to reproduce | Storage / dependency | Additional acceptance checks |
-| --- | --- | --- | --- |
-| Routine definitions and weekday groups | `GET /api/routines`, `PATCH /api/routines/{id}` | `routine_tasks`, `routine_groups`, `routine_task_groups`; `server/routines/` | Integer IDs remain stable; group order and weekdays match; kind determines server-owned points. |
-| Routine completions | `GET /api/routines/completions?date=...`, `PUT /api/routines/{id}/completions/{date}` | `routine_task_completions`, point awards, achievement refresh | Reject non-assigned weekdays; concurrent/repeated checks award once; uncheck removes the check, not the award; preserve newly earned milestones. |
-| Therapy exercises, sessions, and assignments | `GET /api/therapy/sessions?date=...` | `therapy_exercises`, `therapy_sessions`, `therapy_session_exercises`; `server/therapy/` | Preserve session/exercise ordering, instructions, assignment points, completion states, and earned totals. No new definition CRUD. |
-| Therapy completions | `PUT /api/therapy/sessions/{sessionId}/exercises/{exerciseId}/completions/{date}` | `therapy_completions`, point awards, achievement refresh | Validate assignment; preserve `pt:` award keys and completion/award transactions; retry and uncheck never duplicate or reverse points. |
-| Quests | Collection/item `GET`, collection `POST`, item `PATCH`/`DELETE`, `POST /api/quests/{id}/complete` | `quests`, point awards; `server/gamification/` | Soft delete preserves awards; patch only supplied fields; completed quests retain original awarded value; repeated completion is `409`. |
-| Quest templates and historical acceptance | `GET /api/quest-templates`, `GET /api/quest-templates/accepted`, `POST /api/quest-templates/{id}/accept` | `quest_templates`, `quests.template_id` | Seeded tracks/order match; acceptance is unique and remains visible after quest deletion; repeat acceptance is `409`. |
-| Point ledger and point summaries | `GET /api/points?date=...`; internal award operations | `point_ledger`; `server/points/` | Append-only awards, unique earn keys, task-date attribution, selected visible task keys, repeatable-read summaries, and timestamp formatting match. No arbitrary ledger edit endpoint. |
-| Rewards and redemptions | `GET /api/rewards`, `POST /api/rewards/{id}/redemptions` | Server-defined reward catalogue, `point_ledger` spend entries | Catalogue/costs match; unknown reward is `404`, insufficient funds `409`, success `201`; serializable concurrent spending cannot overdraw; spending does not reduce lifetime XP. |
-| Achievements and milestone refresh | `GET /api/achievements`, `POST /api/achievements`; internal refresh operations | `achievements`, routine definitions/history, earned ledger | Points/streak tracking, backfilled milestones, awarded XP, deleted-achievement XP retention, routine eligibility, and concurrent refresh match. No new achievement editing endpoint. |
-| Profile summary | `GET /api/profile` | Routine definitions/history, achievements, earned XP | Exact `checks`, `routines`, `routineGroups`, `achievements`, `totalXp`, `newlyEarned` shape; no quests/calendar requests; future dates do not extend streaks. |
-| Session shell and authentication | `GET /api/session`, `/auth/google`, `/auth/callback`, `/auth/logout` | `server/session/`, `server/auth/`, Google connection | Preserve configuration/sign-in states, date fallback, balance/XP, cookie attributes/signature, allowed-account validation, OAuth state, logout, and callback failures. |
-| Stored Google connection | Internal connection read/save operations | `google_connections`; `server/google/connection.ts` | Singleton semantics and existing token encryption format match; no token-returning public endpoint; do not copy real tokens into test fixtures. |
-| Synced Google Tasks and Gmail follow-up persistence | `GET /api/external-tasks?date=...`, `PUT /api/external-tasks/{source}/{id}/completion` | `external_tasks`, point awards; `server/external-tasks/` and Google orchestration | Source/ID uniqueness, undated visibility, deleted records, completion timestamps, retained award keys, and remote-before-local update behavior match. |
-| Google Tasks synchronization | `POST /api/google/tasks/sync/{date}` | Google Tasks client, stored connection, external-task persistence | Page through remote lists, import idempotently, preserve deletion/completion attribution, count/message and failure behavior; use provider mocks first. |
-| Gmail search and import | `GET /api/google/gmail/messages?query=...`, `POST /api/google/gmail/messages/{id}/tasks/{date}` | Gmail client, connection, external-task persistence | Search validation and result shape match; import returns `201` or `200` if already present; do not store message bodies or create duplicate tasks. |
-| Google Calendar lists and events | `GET /api/calendar?start=...&end=...`, event collection `POST`, event item `PATCH` | Google Calendar client; `server/google/calendar.ts`; events are not local DB rows | Preserve writable calendars, unavailable-calendar reporting, event ordering, all-day exclusive end, time zones, recurrence occurrence edits, etags/`If-Match`, and `409` conflicts. |
-| Dashboard/calendar summary | `GET /api/planner/calendar?date=...` | Profile summary, external tasks, points; `server/planner/` | Preserve selected-date response, achievement-refresh side effects, reusable task reads, and auth/no-store behavior; markers stay journal-owned. |
-| Book library, metadata, and covers | `/api/books`, `/api/books/details`, `/api/books/cover` | `books`, local libraries; `server/books/` | Stable book UUIDs and storage paths match; preserve licensed reference data and validated cover bytes/MIME; do not fetch/import references automatically. |
-| Bookmarks | `GET`/`POST`/`DELETE /api/books/bookmarks` with existing query/body IDs | `bookmarks`, book foreign key | Preserve UUIDs, labels, positions, ordering, ownership/path matching, and delete response. Keep existing API paths instead of redesigning them. |
-| Reading/listening progress | `GET`/`PUT /api/books/progress` | `books.progress`, revision | Preserve EPUB CFI/audio position rules, revision conflicts and returned current state; leave the React save/recovery queue intact. |
-| Book files, chapters, and rename | `/api/books/file`, `/api/books/chapters`, `POST /api/books/rename` | Local ebook/audiobook folders and stable book records | Use fixture files only; preserve range streaming, `206`/`416`, path traversal/symlink boundaries, chapter extraction, and rename consistency across file and DB. |
+The file names below are learning boundaries, not extra APIs. Do not mount a
+router from `app/main.py` until that slice passes. Point awards and achievement
+refresh are prerequisites for completion writes. Only Journals is a full
+simple CRUD exercise; do not invent definition editing or ledger CRUD.
+
+##### 6d.1. Routine definitions and weekday groups
+
+- [ ] Finish `GET /api/routines` and `PATCH /api/routines/{id}` in
+  `cyberServer/app/routines.py`.
+- [ ] Preserve integer IDs, list/group ordering, weekday assignments, and
+  server-owned kind points.
+- [ ] Compare the request/response contract with `server/routines/`.
+
+##### 6d.2. Point award primitives and summaries
+
+- [ ] Implement internal award/read operations and `GET /api/points?date=...`
+  in `cyberServer/app/point_ledger.py`.
+- [ ] Preserve append-only awards, unique earn keys, task-date attribution,
+  visible task-key filtering, repeatable-read summaries, and timestamp format.
+- [ ] Do not expose arbitrary ledger editing. The completion slices must depend
+  on this module rather than copy award SQL.
+
+##### 6d.3. Achievement storage and incremental progress
+
+- [X] Implement unmounted `GET`/`POST /api/achievements` plus point/streak
+  progress operations in `cyberServer/app/achievements.py`.
+- [X] Persist `current`, `best_streak`, `last_completed_day`, `target`, and
+  `awarded_xp`. New awards add points; completion transitions add or subtract
+  streak progress without scanning all history.
+- [X] New point achievements copy the singleton lifetime-points counter; new
+  streak achievements start at creation. No history scan is needed.
+- [ ] Add authentication, no-store, error-shape, and cutover checks before
+  mounting the Python achievement router.
+
+##### 6d.4. Routine completions
+
+- [ ] Finish `GET /api/routines/completions?date=...` and
+  `PUT /api/routines/{id}/completions/{date}` in
+  `cyberServer/app/routines.py`.
+- [ ] Validate assigned weekdays. Commit the completion, one-time award, and
+  incremental achievement update atomically; retry safely.
+- [ ] Uncheck removes only the completion. Preserve newly earned milestones.
+
+##### 6d.5. Therapy sessions and assignments
+
+- [ ] Finish `GET /api/therapy/sessions?date=...` in
+  `cyberServer/app/therapy.py`.
+- [ ] Preserve session/exercise ordering, instructions, assignment points,
+  completion states, and earned totals. Do not add definition CRUD.
+
+##### 6d.6. Therapy completions
+
+- [ ] Finish
+  `PUT /api/therapy/sessions/{sessionId}/exercises/{exerciseId}/completions/{date}`
+  in `cyberServer/app/therapy.py`.
+- [ ] Validate the assignment, preserve `pt:` award keys and earned totals,
+  and keep completion/award/refresh operations in one transaction.
+- [ ] Retry and uncheck must not duplicate or reverse points.
+
+##### 6d.7. Quests
+
+- [ ] Implement collection/item `GET`, collection `POST`, item `PATCH`/`DELETE`,
+  and completion `POST` in `cyberServer/app/quests.py`.
+- [ ] Patch only supplied fields, retain awarded values, soft-delete quests,
+  and preserve existing awards. Repeat completion returns `409`.
+
+##### 6d.8. Quest templates and historical acceptance
+
+- [ ] Implement template listing, accepted IDs, and acceptance in
+  `cyberServer/app/quest_templates.py`.
+- [ ] Match seeded track/order, keep acceptance visible after quest deletion,
+  and return `409` for repeat acceptance.
+
+##### 6d.9. Rewards and redemptions
+
+- [ ] Implement `GET /api/rewards` and
+  `POST /api/rewards/{id}/redemptions` in `cyberServer/app/rewards.py`.
+- [ ] Match the server catalogue and costs. Keep lifetime XP separate from
+  balance and serialize concurrent spending so balance cannot be overdrawn.
+
+##### 6d.10. Profile summary
+
+- [ ] Implement `GET /api/profile` in `cyberServer/app/profile.py`.
+- [ ] Match the exact `checks`, `routines`, `routineGroups`, `achievements`,
+  the `totalXp` field without loading quests/calendar data or emitting read-time milestones.
+- [ ] Future dates do not extend streaks.
+
+##### 6d.11. Session shell and authentication
+
+- [ ] Implement `GET /api/session` in `cyberServer/app/session.py` and
+  `/auth/google`, `/auth/callback`, and `/auth/logout` in
+  `cyberServer/app/auth.py`.
+- [ ] Preserve configuration/sign-in states, date fallback, balance/XP, cookie
+  attributes/signature, allowed-account validation, OAuth state, logout, and
+  callback failures.
+- [ ] Keep this unmounted until same-origin CSRF and authenticated requests are
+  verified together.
+
+##### 6d.12. Stored Google connection
+
+- [ ] Implement internal read/save operations in
+  `cyberServer/app/google_connection.py`.
+- [ ] Preserve singleton semantics and the existing token encryption format.
+  Never add a token-returning endpoint or copy real tokens into fixtures.
+
+##### 6d.13. External task persistence
+
+- [ ] Implement `GET /api/external-tasks?date=...` and completion `PUT` in
+  `cyberServer/app/external_tasks.py`.
+- [ ] Preserve source/ID uniqueness, undated visibility, deleted records,
+  timestamps, retained award keys, and remote-before-local updates.
+
+##### 6d.14. Google Tasks synchronization
+
+- [ ] Implement `POST /api/google/tasks/sync/{date}` in
+  `cyberServer/app/google_tasks.py`.
+- [ ] Page through remote lists, preserve deletion/completion attribution, and
+  import idempotently. Establish failure behavior with provider mocks first.
+
+##### 6d.15. Gmail search and import
+
+- [ ] Implement Gmail search and task import in `cyberServer/app/gmail.py`.
+- [ ] Preserve query validation, result shape, `201`/existing `200`, source-ID
+  uniqueness, and the rule that message bodies are not stored.
+
+##### 6d.16. Google Calendar
+
+- [ ] Implement calendar reads and event create/update in
+  `cyberServer/app/google_calendar.py`.
+- [ ] Preserve writable lists, unavailable-calendar reporting, event ordering,
+  all-day exclusive ends, time zones, recurrence occurrence edits, etags,
+  `If-Match`, and conflicts.
+
+##### 6d.17. Dashboard and calendar summary
+
+- [ ] Implement `GET /api/planner/calendar?date=...` in
+  `cyberServer/app/planner.py` after profile, external tasks, and points work.
+- [ ] Preserve selected-date output, achievement-refresh effects, reusable
+  task reads, authentication, and no-store behavior. Markers stay journal-owned.
+
+##### 6d.18. Book library, metadata, and covers
+
+- [ ] Implement the book collection, details, and cover routes in
+  `cyberServer/app/books.py`.
+- [ ] Preserve stable UUIDs/storage paths, licensed local reference data, and
+  validated cover bytes/MIME. Do not automatically fetch or import references.
+
+##### 6d.19. Bookmarks
+
+- [ ] Implement bookmark `GET`/`POST`/`DELETE` in
+  `cyberServer/app/bookmarks.py`.
+- [ ] Preserve UUIDs, labels, positions, ordering, book ownership/path matching,
+  and existing query/body IDs and response shape.
+
+##### 6d.20. Reading and listening progress
+
+- [ ] Implement progress `GET`/`PUT` in
+  `cyberServer/app/reading_progress.py`.
+- [ ] Preserve EPUB CFI/audio rules, revisions, stale-write conflicts, and
+  returned current state. Leave React's queue behavior unchanged.
+
+##### 6d.21. Book files, chapters, and rename
+
+- [ ] Implement file, chapters, and rename routes in
+  `cyberServer/app/book_files.py`.
+- [ ] Use fixture files. Preserve range streaming, `206`/`416`, traversal and
+  symlink boundaries, chapter extraction, stable book records, and rename
+  consistency.
 
 #### 6e. Common parity, copy, and cutover gates
 
@@ -599,7 +738,7 @@ or keep duplicate loader/query caches for the same data.
   flow. Preserve numeric HTTP statuses, API errors, bodyless responses,
   cancellation, confirmation/busy states, and route-boundary handling.
 - [ ] Define targeted invalidation or cache updates for each mutation, including
-  cross-page effects, selected-date changes, achievement refreshes, and
+  cross-page effects, selected-date changes, persisted achievement updates, and
   session/logout transitions. Never show stale user data after authentication
   changes.
 - [ ] Preserve journal autosave and the revisioned book-progress queue; do not
@@ -657,8 +796,8 @@ acceptance; the root session response no longer returns those fields or the
 dashboard/calendar resources. The profile route now owns
 completion history, routine definitions needed by achievement creation, current
 achievement progress, and lifetime XP without loading quests or calendar tasks.
-Preserve selected-date navigation and keep achievement refresh behavior on
-planner reads until equivalent write/streak coverage exists. Do not run write
+Preserve selected-date navigation. Achievement progress is updated by writes;
+planner/profile/session reads only return persisted state. Do not run write
 tests against the normal app database.
 
 Dashboard/calendar verification: `npm run test:profile` (42 tests),

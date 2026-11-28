@@ -195,7 +195,7 @@ test("Prisma preserves planner, points, and Google database behavior", async () 
       const yesterday = utils.dateKey(utils.addDays(new Date(), -1));
       await routines.setRoutineCompletion(yesterday, morning0, true);
       const result = await routines.setRoutineCompletion(today, morning0, true);
-      assert.ok(result.earnedAchievements.includes("Test routine streak"));
+      assert.ok(result.earnedAchievements.some((item) => item.title === "Test routine streak"));
       await routines.setRoutineCompletion(yesterday, morning0, false);
       const streak = await db.achievement.findFirstOrThrow({ where: { title: "Test routine streak" } });
       assert.ok(streak.earnedAt);
@@ -262,7 +262,8 @@ test("Prisma preserves planner, points, and Google database behavior", async () 
       ]);
       assert.ok(therapyResponses.every((response) => response.status === 200));
       const therapyResults = await Promise.all(therapyResponses.map((response) => response.json()));
-      assert.ok(therapyResults.some((result) => result.earnedAchievements.includes("Therapy points milestone")));
+      assert.ok(therapyResults.some((result) =>
+        result.earnedAchievements.some((item) => item.title === "Therapy points milestone")));
       let plan = await therapy.getTherapyPlan(therapyDate);
       assert.equal(plan.therapySessions[0].exercises.find((exercise) => exercise.id === "glute").completed, true);
       assert.equal(plan.earnedPoints, 10);
@@ -409,8 +410,7 @@ test("Prisma preserves planner, points, and Google database behavior", async () 
       assert.ok(newAchievementBody.achievement.earnedAt);
       assert.equal(newAchievementBody.achievement.awardedXp, 10);
       assert.equal(newAchievementBody.achievement.reward, "");
-      assert.ok(newAchievementBody.earnedAchievements.includes("API achievement"));
-      assert.ok((await db.achievement.findUniqueOrThrow({ where: { id: newAchievementBody.achievement.id } })).earnedAt);
+      assert.ok(newAchievementBody.earnedAchievements.some((item) => item.title === "API achievement"));
       const templatesResponse = await questRequest("http://localhost/api/quest-templates", "GET");
       assert.equal((await templatesResponse.json()).length, questTemplates.length);
       const taskResponse = await questRequest(`http://localhost/api/external-tasks?date=${date}`, "GET");

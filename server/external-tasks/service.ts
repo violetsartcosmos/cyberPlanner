@@ -1,6 +1,7 @@
 import { databaseDate, dateString, getDatabase } from "../db/client";
 import { awardTaskPoints } from "../points/service";
 import type { ExternalTask } from "../../shared/planner/types";
+import { advancePointAchievements } from "../gamification/progress";
 
 export type { ExternalTask } from "../../shared/planner/types";
 
@@ -71,7 +72,7 @@ export async function getExternalTask(source: ExternalTaskSource, externalId: st
  * @param task - The saved task to update.
  * @param completed - Whether the task should be checked.
  * @param date - Planner date for the point award, in YYYY-MM-DD format.
- * @returns A promise that resolves when the change is saved; no response data.
+ * @returns Newly earned achievements from a first completion.
  */
 export async function setExternalTaskCompletion(task: ExternalTask, completed: boolean, date: string) {
   return getDatabase().$transaction(async (client) => {
@@ -80,7 +81,13 @@ export async function setExternalTaskCompletion(task: ExternalTask, completed: b
       data: { completed, completedAt: completed ? new Date() : null, updatedAt: new Date() },
     });
     if (result.count !== 1) throw new Error("That synced task no longer exists.");
-    if (completed) await awardTaskPoints(client, `external:${task.source}:${task.externalId}`, date);
+    if (!completed) return { earnedAchievements: [] };
+    const award = await awardTaskPoints(
+      client,
+      `external:${task.source}:${task.externalId}`,
+      date,
+    );
+    return { earnedAchievements: award.earnedAchievements };
   });
 }
 
@@ -114,7 +121,18 @@ export async function upsertGoogleTasks(tasks: ExternalTask[], date: string) {
       taskKey: `external:google:${task.externalId}`,
       taskDate: databaseDate(task.completedAt?.slice(0, 10) ?? date),
     }));
-    if (awards.length) await client.pointLedger.createMany({ data: awards, skipDuplicates: true });
+    if (awards.length) {
+      const inserted = await client.pointLedger.createMany({ data: awards, skipDuplicates: true });
+      if (inserted.count) {
+        const points = inserted.count * 10;
+        await client.gamificationState.upsert({
+          where: { singleton: true },
+          create: { singleton: true, earnedPoints: points },
+          update: { earnedPoints: { increment: points } },
+        });
+        await advancePointAchievements(client, points);
+      }
+    }
   });
 }
 

@@ -1,4 +1,5 @@
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
+import type { EarnedAchievement } from "../../../../shared/planner/gamification";
 import type { AchievementActionResult, QuestActionResult } from "../../../../shared/planner/types";
 import { dateKey, isValidDateKey } from "../../../../shared/planner/utils";
 
@@ -49,7 +50,7 @@ export async function createAchievementAction({ request }: ActionFunctionArgs): 
   if (response.status < 200 || response.status >= 300) {
     return { status: response.status, error: (await response.json() as { error: string }).error };
   }
-  const { earnedAchievements } = await response.json() as { earnedAchievements: string[] };
+  const { earnedAchievements } = await response.json() as { earnedAchievements: EarnedAchievement[] };
   return { status: response.status, message: "Achievement created.", earnedAchievements };
 }
 

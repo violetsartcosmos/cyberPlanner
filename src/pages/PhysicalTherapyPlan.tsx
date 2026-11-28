@@ -4,6 +4,7 @@ import { useActionNotifications, useNotification } from "@/components/notificati
 import { usePlannerContext } from "@/features/planner/hooks/planner-context";
 import africanBeautyTree from "@/assets/images/africanbeautytree.jpg";
 import type { RoutineActionResult, TherapyPlan } from "../../shared/planner/types";
+import { earnedAchievementTitles } from "../../shared/planner/gamification";
 import { therapyLoader } from "@/features/therapy/services/therapy-route";
 
 /**
@@ -23,7 +24,7 @@ export default function PhysicalTherapyPlan() {
   const fetcher = useFetcher<RoutineActionResult>();
   useActionNotifications(fetcher);
   useNotification(fetcher.state === "idle" && fetcher.data?.earnedAchievements?.length
-    ? `Achievement milestone earned: ${fetcher.data.earnedAchievements.join(", ")}!` : "", "notice");
+    ? `Achievement milestone earned: ${earnedAchievementTitles(fetcher.data.earnedAchievements)}!` : "", "notice");
   const [selectedSessionIndex, setSelectedSessionIndex] = useState(0);
   const [expandedExerciseId, setExpandedExerciseId] = useState<string | null>(null);
   const session = therapySessions[selectedSessionIndex] ?? therapySessions[0];

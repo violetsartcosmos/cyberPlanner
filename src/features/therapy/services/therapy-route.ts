@@ -1,4 +1,5 @@
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
+import type { EarnedAchievement } from "../../../../shared/planner/gamification";
 import type { RoutineActionResult, TherapyPlan } from "../../../../shared/planner/types";
 import { dateKey, isValidDateKey } from "../../../../shared/planner/utils";
 
@@ -32,6 +33,6 @@ export async function therapyCompletionAction({ request, params }: ActionFunctio
     signal: request.signal,
   });
   if (!response.ok) return { status: response.status, error: (await response.json() as { error: string }).error };
-  const { earnedAchievements } = await response.json() as { earnedAchievements: string[] };
+  const { earnedAchievements } = await response.json() as { earnedAchievements: EarnedAchievement[] };
   return { status: response.status, earnedAchievements };
 }

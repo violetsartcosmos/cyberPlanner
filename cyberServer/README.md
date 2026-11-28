@@ -21,18 +21,47 @@ learning and validating the Python code.
 | `app/journals.py` | Provides experimental journal CRUD and marker reads. | `server/journals/routes.ts` and `server/journals/service.ts` |
 | `app/routines.py` | Unmounted starting point for routine definitions and weekday groups. | `server/routines/routes.ts`, `server/routines/definitions.ts`, and `server/routines/service.ts` |
 | `app/therapy.py` | Unmounted starting point for therapy sessions and completions. | `server/therapy/routes.ts` and `server/therapy/service.ts` |
+| `app/point_ledger.py` | Unmounted point award and parity-summary skeleton. | `server/points/service.ts` and `server/points/routes.ts` |
+| `app/achievements.py` | Unmounted incremental achievement implementation. | `server/gamification/progress.ts`, `server/gamification/service.ts`, and `server/gamification/routes.ts` |
+| `app/quests.py` | Unmounted quest CRUD and completion skeleton. | `server/gamification/service.ts` and `server/gamification/routes.ts` |
+| `app/quest_templates.py` | Unmounted template listing and acceptance skeleton. | `server/gamification/service.ts` and `server/gamification/routes.ts` |
+| `app/rewards.py` | Unmounted reward catalogue and redemption skeleton. | `server/points/service.ts` and `server/points/routes.ts` |
+| `app/profile.py` | Unmounted profile-summary skeleton. | `server/gamification/service.ts` and `server/gamification/routes.ts` |
+| `app/session.py` and `app/auth.py` | Unmounted session-shell and Google sign-in skeletons. | `server/session/` and the server authentication handlers |
+| `app/google_connection.py` | Unmounted stored-connection skeleton. | `server/google/connection.ts` |
+| `app/external_tasks.py` | Unmounted synced-task persistence skeleton. | `server/external-tasks/` and `server/google/service.ts` |
+| `app/google_tasks.py` and `app/gmail.py` | Unmounted Google Tasks and Gmail skeletons. | `server/google/routes.ts` and `server/google/service.ts` |
+| `app/google_calendar.py` | Unmounted Calendar read/write skeleton. | `server/google/calendar.ts` and `server/google/routes.ts` |
+| `app/planner.py` | Unmounted dashboard/calendar composition skeleton. | `server/planner/` |
+| `app/books.py`, `app/bookmarks.py`, `app/reading_progress.py`, and `app/book_files.py` | Unmounted book feature slices. | `server/books/` |
 | `app/tasks.py` | Lists built-in routines by numeric ID and records a check and its point award. | `server/routines/definitions.ts`, `server/routines/service.ts`, and `server/points/service.ts` |
 | `app/points.py` | Reads the ledger and allows redemption of a predefined reward. | `server/points/service.ts`, `server/points/routes.ts`, and `shared/planner/definitions.ts` |
 | `app/__init__.py` | Marks `app` as a Python package. | No direct Node equivalent |
 | `pyproject.toml` | Declares the Python package and its dependencies. | `package.json` |
 
-This is not yet a full port of tasks or points: the Python task route does not
-refresh achievements, synced Google/Gmail tasks and quest tasks remain in Node,
+This is not yet a full port of tasks or points: synced Google/Gmail tasks and quest tasks remain in Node,
 and Python's point summary does not yet match every Node summary option. The
 Python reward list is a copy of the Node list, so edits need to be kept in sync.
 The [planner refactor plan](../docs/planner-refactor-plan.md#6-python-backend-migration-roadmap)
 defines staged parity and cutover work; this experimental API is not wired to
 the React app.
+
+## Subsequent slice skeletons
+
+Section 6d of the planner refactor plan now divides every remaining server
+resource into a dependency-ordered learning slice. The new Python files define
+the expected route, internal-operation, and request boundaries, but their
+handlers deliberately return `501` and are not mounted from `app/main.py`.
+Finish and test one slice at a time, then mount only that completed router.
+The routine and therapy starters are the first exceptions because they already
+contain partial implementations; they remain unmounted as well.
+
+Point achievements now advance only from newly inserted point awards, and
+streak achievements advance or subtract from changed completion records. Normal
+achievement reads do not recalculate history. The experimental Python routes
+still need the remaining parity, authentication, and CSRF work. Do not copy the
+experimental `/api/v1` response shapes into parity routes, and do not expose
+the stored Google connection or real tokens.
 
 The Python API also has **no authentication or CSRF protection yet**. Binding
 to `127.0.0.1` avoids network exposure but does not stop other local processes
@@ -292,7 +321,7 @@ implementation.
 Check response fields and ordering, stable IDs, weekday groups, and
 server-assigned points with focused tests. Check invalid IDs and kinds, missing
 routines, and committed updates as well. Completion updates also depend on
-one-time point awards and achievement refresh; they are not ready to switch
+one-time point awards and incremental achievement progress; they are not ready to switch
 until those effects match Node. Mount the router only after the handlers are
 ready; keep React on Node and use the disposable database for persistence tests.
 

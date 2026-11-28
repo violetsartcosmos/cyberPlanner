@@ -1,5 +1,6 @@
 import { Outlet, useLoaderData } from "react-router";
 import { useNotification } from "@/components/notifications";
+import { earnedAchievementTitles } from "../../../../shared/planner/gamification";
 import { usePlannerContext } from "@/features/planner/hooks/planner-context";
 import { usePlannerTaskController } from "@/features/planner/hooks/use-planner-controller";
 import { plannerCalendarLoader } from "@/features/planner/services/planner-calendar-route";
@@ -33,7 +34,7 @@ function PlannerCalendarContent({
 
   useNotification(toggleFetcher.state === "idle" ? toggleFetcher.data?.error : "");
   useNotification(toggleFetcher.state === "idle" && toggleFetcher.data?.earnedAchievements?.length
-    ? `Achievement milestone earned: ${toggleFetcher.data.earnedAchievements.join(", ")}!` : "", "notice");
+    ? `Achievement milestone earned: ${earnedAchievementTitles(toggleFetcher.data.earnedAchievements)}!` : "", "notice");
 
   return <Outlet context={outletContext} />;
 }

@@ -4,6 +4,7 @@ import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, StrictBool
 
+from app.achievements import advance_point_achievements
 from app.database import get_connection
 
 
@@ -51,8 +52,9 @@ def get_therapy_sessions(
 # Check that the exercise is assigned to the session before saving. Completing
 # creates a row in therapy_completions and awards points only once using the
 # key pt:{date}:{session_id}:{exercise_id}; unchecking deletes the completion
-# row but retains the award. Refresh today's achievements after either change.
-# Keep the completion, award, and refresh in one serializable transaction.
+# row but retains the award. Advance point achievements only when a new award
+# is inserted. Keep the completion, award, and achievement update in one
+# serializable transaction.
 # Node returns 400 for invalid input and 404 for a missing assignment.
 # FastAPI's default body validation returns 422; resolve that before parity.
 @router.put("/sessions/{session_id}/exercises/{exercise_id}/completions/{selected_date}")
@@ -87,12 +89,29 @@ def set_therapy_completion(
             "INSERT INTO therapy_completions (day, session_id, exercise_id) VALUES (%s, %s, %s) ON CONFLICT (day, session_id, exercise_id) DO NOTHING",
             (day.date(), session_id, exercise_id)
         )
+        award = connection.execute(
+            """
+            INSERT INTO point_ledger (amount, entry_type, task_key, task_date)
+            VALUES (%s, 'earn', %s, %s)
+            ON CONFLICT DO NOTHING RETURNING id
+            """,
+            (
+                therapy_session_exercise["points"],
+                f"pt:{selected_date}:{session_id}:{exercise_id}",
+                day.date(),
+            ),
+        ).fetchone()
+        earned_achievements = (
+            advance_point_achievements(connection, therapy_session_exercise["points"])
+            if award is not None
+            else []
+        )
     connection.commit()
     return {
         "date": selected_date,
         "sessionId": session_id,
         "exerciseId": exercise_id,
         "completed": body.completed,
-        "earnedAchievements": ["Milestone"]
+        "earnedAchievements": [] if not body.completed else earned_achievements
     }
 
