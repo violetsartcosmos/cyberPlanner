@@ -104,7 +104,7 @@ def update_routine_kind(
         raise HTTPException(status_code=400, detail="That routine type is invalid")
     points = kind_to_points[body.kind]
     parsed_routine_id = parse_id(routine_id)
-    if id is None:
+    if parsed_routine_id is None:
         raise HTTPException(status_code=400, detail="That routine is invalid")
     result = connection.execute(
         "UPDATE routine_tasks SET kind = %s, points = %s WHERE id = %s RETURNING id, kind",
@@ -137,7 +137,7 @@ def get_routine_completions(
     if day.date().isoformat() != selected_date:
         raise HTTPException(status_code=400, detail="Invalid date format")
     result = connection.execute(
-        "SELECT day, task_id FROM routine_task_completions WHERE day = %s ORDER BY task_id ASC",
+        "SELECT task_id FROM routine_task_completions WHERE day = %s ORDER BY task_id ASC",
         (selected_date,),
     ).fetchall()
     return {"date": selected_date, "taskIds": [str(row["task_id"]) for row in result]}

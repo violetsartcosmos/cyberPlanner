@@ -512,19 +512,19 @@ simple CRUD exercise; do not invent definition editing or ledger CRUD.
 
 ##### 6d.1. Routine definitions and weekday groups
 
-- [ ] Finish `GET /api/routines` and `PATCH /api/routines/{id}` in
+- [X] Finish `GET /api/routines` and `PATCH /api/routines/{id}` in
   `cyberServer/app/routines.py`.
-- [ ] Preserve integer IDs, list/group ordering, weekday assignments, and
+- [X] Preserve integer IDs, list/group ordering, weekday assignments, and
   server-owned kind points.
-- [ ] Compare the request/response contract with `server/routines/`.
+- [X] Compare the request/response contract with `server/routines/`.
 
 ##### 6d.2. Point award primitives and summaries
 
-- [ ] Implement internal award/read operations and `GET /api/points?date=...`
+- [X] Implement internal award/read operations and `GET /api/points?date=...`
   in `cyberServer/app/point_ledger.py`.
 - [ ] Preserve append-only awards, unique earn keys, task-date attribution,
   visible task-key filtering, repeatable-read summaries, and timestamp format.
-- [ ] Do not expose arbitrary ledger editing. The completion slices must depend
+- [X] Do not expose arbitrary ledger editing. The completion slices must depend
   on this module rather than copy award SQL.
 
 ##### 6d.3. Achievement storage and incremental progress
@@ -541,12 +541,12 @@ simple CRUD exercise; do not invent definition editing or ledger CRUD.
 
 ##### 6d.4. Routine completions
 
-- [ ] Finish `GET /api/routines/completions?date=...` and
+- [X] Finish `GET /api/routines/completions?date=...` and
   `PUT /api/routines/{id}/completions/{date}` in
   `cyberServer/app/routines.py`.
 - [ ] Validate assigned weekdays. Commit the completion, one-time award, and
   incremental achievement update atomically; retry safely.
-- [ ] Uncheck removes only the completion. Preserve newly earned milestones.
+- [X] Uncheck removes only the completion. Preserve newly earned milestones.
 
 ##### 6d.5. Therapy sessions and assignments
 
