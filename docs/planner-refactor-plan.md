@@ -157,12 +157,12 @@ Interactive browser write checks remain a follow-up, on a disposable database.
 
 Read these files together to follow each operation:
 
-| CRUD operation | React behavior                                       | HTTP route                                          | Service/database operation                                          |
-| -------------- | ---------------------------------------------------- | --------------------------------------------------- | ------------------------------------------------------------------- |
-| Create         | Create entry button; opens the editor after creation | `POST /api/journals`                              | `createJournal` / `journal.create`                              |
+| CRUD operation | React behavior                                       | HTTP route                                                               | Service/database operation                                      |
+| -------------- | ---------------------------------------------------- | ------------------------------------------------------------------------ | --------------------------------------------------------------- |
+| Create         | Create entry button; opens the editor after creation | `POST /api/journals`                                                   | `createJournal` / `journal.create`                          |
 | Read           | Browse and select entries from the journal list      | `GET /api/journals`; `GET /api/journals/{date}` also reads one entry | `listJournals`, `getJournal` / `findMany`, `findUnique` |
-| Update         | Edit an entry; autosave                              | `PUT /api/journals/{date}`                        | `saveJournal` / `upsert`                                        |
-| Delete         | Confirm Delete entry                                 | `DELETE /api/journals/{date}`                     | `deleteJournal` / `deleteMany`                                  |
+| Update         | Edit an entry; autosave                              | `PUT /api/journals/{date}`                                             | `saveJournal` / `upsert`                                    |
+| Delete         | Confirm Delete entry                                 | `DELETE /api/journals/{date}`                                          | `deleteJournal` / `deleteMany`                              |
 
 Start at [the React page](../src/pages/journal.tsx), then
 [journal routes](../server/journals/routes.ts) and
@@ -323,8 +323,10 @@ combined planner request merely because the shared layout is convenient.
   root while dashboard/calendar reads are owned by their nested page loader.
   Anonymous configuration errors keep the sign-in shell; the calendar API
   requires a valid session before reading authenticated resources.
+
 - Keep achievement reads side-effect free. Completion and award writes own
   milestone progress and XP updates.
+
 - [ ] Define loader-level fixtures and tests for every page: selected date, API
   error, request cancellation, revalidation after that page's writes, and no
   request for unrelated page resources.
@@ -512,7 +514,7 @@ simple CRUD exercise; do not invent definition editing or ledger CRUD.
 
 #### Starting the next Python slice
 
-The current next new feature slice is **6d.10, Profile summary**.
+The current next new feature slice is **6d.10a, Medication alarms**.
 Earlier unchecked items in 6d.2–6d.4 are prerequisite/cutover
 cleanup, not the next feature sequence. When 6d.9 is complete, move the
 “current next” marker to the next new slice and repeat.
@@ -546,6 +548,7 @@ where to start:
 - [X] Preserve integer IDs, list/group ordering, weekday assignments, and
   server-owned kind points.
 - [X] Compare the request/response contract with `server/routines/`.
+
 - Node references: `server/routines/routes.ts` and
   `server/routines/definitions.ts`. Python target:
   `cyberServer/app/routines.py`.
@@ -558,6 +561,7 @@ where to start:
   visible task-key filtering, repeatable-read summaries, and timestamp format.
 - [X] Do not expose arbitrary ledger editing. The completion slices must depend
   on this module rather than copy award SQL.
+
 - Node references: `awardTaskPoints`, `getPointsSummary`, and `redeemReward` in
   `server/points/service.ts`; summary/redemption HTTP contracts in
   `server/points/routes.ts`. Python target:
@@ -574,6 +578,7 @@ where to start:
   streak achievements start at creation. No history scan is needed.
 - [ ] Add authentication, no-store, error-shape, and cutover checks before
   mounting the Python achievement router.
+
 - Node references: `saveAchievement` in `server/gamification/service.ts`,
   achievement handlers in `server/gamification/routes.ts`, and
   `server/gamification/progress.ts`. Python target:
@@ -587,6 +592,7 @@ where to start:
 - [ ] Validate assigned weekdays. Commit the completion, one-time award, and
   incremental achievement update atomically; retry safely.
 - [X] Uncheck removes only the completion. Preserve newly earned milestones.
+
 - Node references: completion handlers in `server/routines/routes.ts`,
   completion operations in `server/routines/service.ts`, `awardTaskPoints` in
   `server/points/service.ts`, and `serializableTransaction` in
@@ -600,6 +606,7 @@ where to start:
   `cyberServer/app/therapy.py`.
 - [X] Preserve session/exercise ordering, instructions, assignment points,
   completion states, and earned totals. Do not add definition CRUD.
+
 - Node references: `getTherapyPlan` in `server/therapy/service.ts` and the
   sessions GET handler in `server/therapy/routes.ts`. Python target:
   `cyberServer/app/therapy.py` GET handler.
@@ -612,6 +619,7 @@ where to start:
 - [X] Validate the assignment, preserve `pt:` award keys and earned totals,
   and keep completion/award/refresh operations in one transaction.
 - [X] Retry and uncheck must not duplicate or reverse points.
+
 - Node references: `setTherapyCompletion` in `server/therapy/service.ts`,
   the completion PUT handler in `server/therapy/routes.ts`, and
   `awardTaskPoints` in `server/points/service.ts`. Python target:
@@ -623,6 +631,7 @@ where to start:
   and completion `POST` in `cyberServer/app/quests.py`.
 - [X] Patch only supplied fields, retain awarded values, soft-delete quests,
   and preserve existing awards. Repeat completion returns `409`.
+
 - Node references: quest handlers in `server/gamification/routes.ts` and
   `listQuests`, `getQuest`, `createQuest`, `updateQuest`, `completeQuest`, and
   `deleteQuest` in `server/gamification/service.ts`. Completion also depends on
@@ -635,8 +644,8 @@ where to start:
   `cyberServer/app/quest_templates.py`.
 - [X] Match seeded track/order, keep acceptance visible after quest deletion,
   and return `409` for repeat acceptance.
-- Node route references: `GET /quest-templates`, `GET
-  /quest-templates/accepted`, and `POST /quest-templates/:id/accept` in
+
+- Node route references: `GET /quest-templates`, `GET /quest-templates/accepted`, and `POST /quest-templates/:id/accept` in
   `server/gamification/routes.ts`.
 - Node service references: `listQuestTemplates`, `listAcceptedTemplateIds`,
   and `acceptTemplate` in `server/gamification/service.ts`; template/quest
@@ -647,6 +656,7 @@ where to start:
 ##### 6d.9. Rewards and redemptions
 
 - **Start here after quest templates.**
+
 - [X] Implement `GET /api/rewards` and
   `POST /api/rewards/{id}/redemptions` in `cyberServer/app/rewards.py`.
 - [X] Match the server catalogue and costs. Keep lifetime XP separate from
@@ -656,6 +666,7 @@ where to start:
   Python. Preserve historical redemption names and costs in `point_ledger`.
 - [X] Keep reward ordering derived from cost/title rather than mutable
   positions. Seed inexpensive at-home experiences with a range of fair prices.
+
 - Node route references: reward handlers in `server/points/routes.ts`.
 - Node service/data references: `redeemReward` in `server/points/service.ts`
   and the `rewards` catalogue in `shared/planner/definitions.ts`.
@@ -666,10 +677,11 @@ where to start:
 
 ##### 6d.10. Profile summary
 
-- [ ] Implement `GET /api/profile` in `cyberServer/app/profile.py`.
-- [ ] Match the exact `checks`, `routines`, `routineGroups`, `achievements`,
+- [X] Implement `GET /api/profile` in `cyberServer/app/profile.py`.
+- [X] Match the exact `checks`, `routines`, `routineGroups`, `achievements`,
   the `totalXp` field without loading quests/calendar data or emitting read-time milestones.
-- [ ] Future dates do not extend streaks.
+- [X] Future dates do not extend streaks.
+
 - Node route reference: `GET /profile` in
   `server/gamification/routes.ts`.
 - Node service reference: `getProfileSummary` in
@@ -679,6 +691,25 @@ where to start:
   achievements/routines/point helpers rather than loading planner data.
 - Verify the exact five output fields, ISO timestamps, XP total, and future-date
   streak behavior without read-time milestone awards.
+
+##### 6d.10a. Medication alarms
+
+- [ ] Define the medication-alarm resource and page contract before
+  implementation. Keep it independent of routines, points, achievements,
+  quests, and selected calendar state.
+- [ ] Preserve authenticated CRUD for medication labels, dosage text, local
+  alarm times, weekdays, timezone, and enabled state. Generate stable IDs and
+  return timestamps in ISO format.
+- [ ] Add a page-owned read for today's due alarms plus `POST`, `PATCH`, and
+  `DELETE` operations on the alarm resource URL. Keep dismissal,
+  acknowledgement, and snooze state separate from editing the schedule.
+- [ ] Support browser notifications only after explicit permission is granted.
+  Provide an in-app fallback, prevent duplicate reminders for the same
+  scheduled occurrence, and do not claim alarms can run while the app is fully
+  closed unless a verified service worker or platform integration exists.
+- [ ] Add focused contract, persistence, timezone/DST, duplicate-occurrence,
+  permission-denied, and disabled-alarm tests. Store no health-provider or
+  prescription synchronization credentials.
 
 ##### 6d.11. Session shell and authentication
 
@@ -690,6 +721,7 @@ where to start:
   callback failures.
 - [ ] Keep this unmounted until same-origin CSRF and authenticated requests are
   verified together.
+
 - Node route/page references: `server/session/routes.ts`,
   `server/session/page.ts`, `server/auth/service.ts`, and
   `server/app.ts`.
@@ -706,6 +738,7 @@ where to start:
   `cyberServer/app/google_connection.py`.
 - [ ] Preserve singleton semantics and the existing token encryption format.
   Never add a token-returning endpoint or copy real tokens into fixtures.
+
 - Node references: `getGoogleConnection` and `saveGoogleConnection` in
   `server/google/connection.ts`, plus token encryption usage in
   `server/auth/service.ts`.
@@ -719,6 +752,7 @@ where to start:
   `cyberServer/app/external_tasks.py`.
 - [ ] Preserve source/ID uniqueness, undated visibility, deleted records,
   timestamps, retained award keys, and remote-before-local updates.
+
 - Node references: `server/external-tasks/routes.ts` and
   `server/external-tasks/service.ts`.
 - Completion dependencies: `awardTaskPoints` in
@@ -733,6 +767,7 @@ where to start:
   `cyberServer/app/google_tasks.py`.
 - [ ] Page through remote lists, preserve deletion/completion attribution, and
   import idempotently. Establish failure behavior with provider mocks first.
+
 - Node references: `POST /google/tasks/sync/:date` in
   `server/google/routes.ts`, `syncGoogleTasks` in `server/google/service.ts`,
   and persistence helpers in `server/external-tasks/service.ts`.
@@ -744,6 +779,7 @@ where to start:
 - [ ] Implement Gmail search and task import in `cyberServer/app/gmail.py`.
 - [ ] Preserve query validation, result shape, `201`/existing `200`, source-ID
   uniqueness, and the rule that message bodies are not stored.
+
 - Node references: Gmail message/import handlers in `server/google/routes.ts`,
   `searchGmail` and `importGmailMessage` in
   `server/google/service.ts`, plus external-task upsert helpers in
@@ -758,6 +794,7 @@ where to start:
 - [ ] Preserve writable lists, unavailable-calendar reporting, event ordering,
   all-day exclusive ends, time zones, recurrence occurrence edits, etags,
   `If-Match`, and conflicts.
+
 - Node route reference: calendar handlers in `server/google/routes.ts`.
 - Node implementation references: `server/google/calendar.ts` and
   `server/google/service.ts`.
@@ -770,6 +807,7 @@ where to start:
   `cyberServer/app/planner.py` after profile, external tasks, and points work.
 - [ ] Preserve selected-date output, achievement-refresh effects, reusable
   task reads, authentication, and no-store behavior. Markers stay journal-owned.
+
 - Node references: `server/planner/routes.ts`, `getPlannerCalendarPage` in
   `server/planner/page.ts`, `getProfileSummary` in
   `server/gamification/service.ts`, `getExternalTasks` in
@@ -784,6 +822,7 @@ where to start:
   `cyberServer/app/books.py`.
 - [ ] Preserve stable UUIDs/storage paths, licensed local reference data, and
   validated cover bytes/MIME. Do not automatically fetch or import references.
+
 - Node route references: collection/details/cover handlers in
   `server/books/routes.ts`.
 - Node implementation references: `server/books/library.ts`,
@@ -797,6 +836,7 @@ where to start:
   `cyberServer/app/bookmarks.py`.
 - [ ] Preserve UUIDs, labels, positions, ordering, book ownership/path matching,
   and existing query/body IDs and response shape.
+
 - Node route references: bookmark handlers in `server/books/routes.ts`.
 - Node service references: bookmark operations in `server/books/data.ts`;
   schema fields in `prisma/schema.prisma`.
@@ -809,6 +849,7 @@ where to start:
   `cyberServer/app/reading_progress.py`.
 - [ ] Preserve EPUB CFI/audio rules, revisions, stale-write conflicts, and
   returned current state. Leave React's queue behavior unchanged.
+
 - Node route references: progress GET/PUT in `server/books/routes.ts`.
 - Node service references: `getProgress` and `saveProgress` in
   `server/books/data.ts`; client contract in the reading-progress service under
@@ -823,6 +864,7 @@ where to start:
 - [ ] Use fixture files. Preserve range streaming, `206`/`416`, traversal and
   symlink boundaries, chapter extraction, stable book records, and rename
   consistency.
+
 - Node route references: file, chapters, and rename handlers in
   `server/books/routes.ts`; shared path checks and response headers in
   `server/http.ts` where applicable.
