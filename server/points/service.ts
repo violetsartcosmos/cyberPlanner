@@ -2,6 +2,115 @@ import type { Prisma } from "../generated/prisma/client";
 import { databaseDate, getDatabase, serializableTransaction } from "../db/client";
 import type { ExternalTask } from "../../shared/planner/types";
 import { advancePointAchievements } from "../gamification/progress";
+import type { Reward } from "../../shared/planner/definitions";
+
+export type RewardInput = Pick<Reward, "title" | "cost">;
+
+const rewardSelect = { id: true, title: true, cost: true } as const;
+
+export class RewardError extends Error {
+  status: 400 | 404;
+
+  /**
+   * Marks a reward input or availability failure for the HTTP route.
+   * @param message - The client-facing error text.
+   * @param status - The documented response status.
+   */
+  constructor(message: string, status: 400 | 404) {
+    super(message);
+    this.status = status;
+  }
+}
+
+/**
+ * Validates and normalizes the supplied reward fields.
+ * @param input - The reward fields to change.
+ * @returns The normalized non-empty change set.
+ */
+function rewardChanges(input: Partial<RewardInput>) {
+  const changes: Partial<RewardInput> = {};
+  if (input.title !== undefined) {
+    const title = input.title.trim();
+    if (!title) throw new RewardError("Reward title is required.", 400);
+    changes.title = title;
+  }
+  if (input.cost !== undefined) {
+    if (!Number.isInteger(input.cost) || input.cost <= 0) {
+      throw new RewardError("Reward cost must be a positive integer.", 400);
+    }
+    changes.cost = input.cost;
+  }
+  if (!Object.keys(changes).length) throw new RewardError("Provide at least one reward field.", 400);
+  return changes;
+}
+
+/**
+ * Lists active rewards from least to most expensive.
+ * @returns Active reward IDs, titles, and costs.
+ */
+export async function listRewards() {
+  return getDatabase().reward.findMany({
+    where: { deleted: false },
+    orderBy: [{ cost: "asc" }, { title: "asc" }],
+    select: rewardSelect,
+  });
+}
+
+/**
+ * Reads one active reward.
+ * @param id - The reward ID.
+ * @returns The reward, or null when it is unavailable.
+ */
+export async function getReward(id: string) {
+  return getDatabase().reward.findFirst({
+    where: { id, deleted: false },
+    select: rewardSelect,
+  });
+}
+
+/**
+ * Creates a reward in the active catalogue.
+ * @param input - The reward title and point cost.
+ * @returns The created reward.
+ */
+export async function createReward(input: RewardInput) {
+  const changes = rewardChanges(input);
+  return getDatabase().reward.create({
+    data: {
+      title: changes.title!,
+      cost: changes.cost!,
+    },
+    select: rewardSelect,
+  });
+}
+
+/**
+ * Renames or reprices an active reward.
+ * @param id - The reward ID.
+ * @param input - The supplied reward fields.
+ * @returns The updated reward.
+ */
+export async function updateReward(id: string, input: Partial<RewardInput>) {
+  const changes = rewardChanges(input);
+  return serializableTransaction(async (client) => {
+    const reward = await client.reward.findUnique({ where: { id } });
+    if (!reward || reward.deleted) throw new RewardError("That reward is not available.", 404);
+    return client.reward.update({ where: { id }, data: changes, select: rewardSelect });
+  });
+}
+
+/**
+ * Soft-deletes an active reward.
+ * @param id - The reward ID.
+ * @returns Nothing.
+ */
+export async function deleteReward(id: string) {
+  const result = await getDatabase().reward.updateMany({
+    where: { id, deleted: false },
+    data: { deleted: true },
+  });
+  if (result.count !== 1) throw new RewardError("That reward is not available.", 404);
+}
 
 export async function awardTaskPoints(
   client: Prisma.TransactionClient,

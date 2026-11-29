@@ -68,6 +68,16 @@ model PointLedger {
   @@map("point_ledger")
 }
 
+model Reward {
+  id        String   @id @default(uuid())
+  title     String
+  cost      Int
+  deleted   Boolean  @default(false)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("rewards")
+}
+
 model GamificationState {
   singleton    Boolean @id @default(true)
   earnedPoints Int     @default(0) @map("earned_points")

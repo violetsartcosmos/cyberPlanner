@@ -15,12 +15,13 @@ import {
   Tv,
   Utensils,
 } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
+import type { Reward } from "../../../../shared/planner/definitions";
 import type { QuestActionResult } from "../../../../shared/planner/types";
-import { rewards } from "../../../../shared/planner/definitions";
 import shopkeeper from "@/assets/images/shopkeeperv2.jpg";
 import { useActionNotifications } from "@/components/notifications";
 
-const rewardIcons = {
+const rewardIcons: Record<string, LucideIcon> = {
   snacks: Cookie,
   "game-time": Gamepad2,
   "tv-time": Tv,
@@ -33,9 +34,9 @@ const rewardIcons = {
   "planner-supplies": BookOpen,
   "day-trip": MapPin,
   stickers: Sparkles,
-} as const;
+};
 
-const rewardDescriptions: Record<(typeof rewards)[number]["id"], string> = {
+const rewardDescriptions: Record<string, string> = {
   snacks: "A little something delicious for your next break.",
   "game-time": "Make room for an adventure of your own.",
   "tv-time": "Settle in with something you love to watch.",
@@ -59,16 +60,23 @@ type RewardRedemption = {
 
 type RewardShopProps = {
   balance: number;
+  rewards: readonly Reward[];
   selected: string;
   redemptions: readonly RewardRedemption[];
 };
 
-export function RewardShop({ balance, selected, redemptions }: RewardShopProps) {
+export function RewardShop({ balance, rewards, selected, redemptions }: RewardShopProps) {
   const fetcher = useFetcher<QuestActionResult>();
   useActionNotifications(fetcher);
   const [selectedIndex, setSelectedIndex] = useState(0);
-  const reward = rewards[selectedIndex];
-  const SelectedIcon = rewardIcons[reward.id];
+  const currentIndex = rewards[selectedIndex] ? selectedIndex : 0;
+  const reward = rewards[currentIndex];
+  const SelectedIcon = reward ? rewardIcons[reward.id] ?? Sparkles : Sparkles;
+  if (!reward) return (
+    <section className="shop" aria-labelledby="shop-heading">
+      <p className="p-4">No rewards are available.</p>
+    </section>
+  );
   const canAfford = balance >= reward.cost;
 
   function selectReward(index: number) {
@@ -84,7 +92,7 @@ export function RewardShop({ balance, selected, redemptions }: RewardShopProps) 
   const rewardItems: ReactNode[] = [];
   for (let index = 0; index < rewards.length; index += 1) {
     const item = rewards[index];
-    const Icon = rewardIcons[item.id];
+    const Icon = rewardIcons[item.id] ?? Sparkles;
     rewardItems.push(
       <button
         key={item.id}
@@ -137,7 +145,7 @@ export function RewardShop({ balance, selected, redemptions }: RewardShopProps) 
             <div className="shop-detail" aria-live="polite">
               <p className="text-label">NYX'S PICK / {reward.cost} PTS</p>
               <h3><SelectedIcon aria-hidden="true" size={21} /> {reward.title}</h3>
-              <p>{rewardDescriptions[reward.id]}</p>
+              <p>{rewardDescriptions[reward.id] ?? "A reward created just for you."}</p>
               {!canAfford && <p className="shop-shortfall">You need {reward.cost - balance} more points.</p>}
               <fetcher.Form
                 method="post"

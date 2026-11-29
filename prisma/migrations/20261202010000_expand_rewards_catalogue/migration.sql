@@ -1,0 +1,77 @@
+ALTER TABLE "rewards"
+  DROP CONSTRAINT "rewards_position_check",
+  DROP CONSTRAINT "rewards_position_key",
+  DROP COLUMN "position";
+
+UPDATE "rewards" AS reward
+SET
+  "title" = seed."title",
+  "cost" = seed."cost"
+FROM (
+  VALUES
+    ('snacks', 'Snacks', 250),
+    ('game-time', 'Two-hour game break', 800),
+    ('tv-time', 'Favorite TV episode', 350),
+    ('scroll-time', 'Guilt-free scroll break', 300),
+    ('small-treat', 'Buy one small treat', 1600),
+    ('takeout', 'Order favorite food', 2500),
+    ('paint', 'Paint whatever you want', 850),
+    ('self-care', 'At-home spa night', 600),
+    ('movie-night', 'Cozy movie night', 1000),
+    ('planner-supplies', 'Planner supplies and layout day', 1200),
+    ('day-trip', 'Low-cost day trip', 5000),
+    ('stickers', 'Sticker and stationery play session', 1200)
+) AS seed("id", "title", "cost")
+WHERE reward."id" = seed."id";
+
+INSERT INTO "rewards" ("id", "title", "cost") VALUES
+  ('park-trip', 'Trip to the park', 400),
+  ('sunset-walk', 'Sunset walk', 400),
+  ('library-trip', 'Library visit', 450),
+  ('tea-tasting', 'Tea or coffee tasting at home', 450),
+  ('no-chores-night', 'No-chores evening', 500),
+  ('blanket-fort', 'Blanket-fort break', 500),
+  ('nap-pass', 'Permission slip for a long nap', 500),
+  ('guilt-free-bath', 'Long bubble-bath break', 550),
+  ('music-album', 'Listen to a whole album uninterrupted', 600),
+  ('podcast-walk', 'Podcast walk', 600),
+  ('audiobook-afternoon', 'Audiobook afternoon', 650),
+  ('stargazing', 'Stargazing session', 650),
+  ('photo-walk', 'Photography walk', 700),
+  ('nature-scavenger', 'Nature scavenger hunt', 700),
+  ('porch-break', 'Porch or balcony lounge hour', 700),
+  ('digital-declutter', 'Digital declutter and playlist rebuild', 700),
+  ('cozy-reading', 'Cozy reading afternoon', 750),
+  ('journaling-retreat', 'Journaling retreat with favorite music', 750),
+  ('plant-care', 'Plant-care and watering spa', 750),
+  ('dance-party', 'Solo dance party', 800),
+  ('board-game-night', 'Board-game night at home', 800),
+  ('card-game-night', 'Card-game night', 800),
+  ('puzzle-session', 'Long puzzle session', 850),
+  ('art-afternoon', 'Art afternoon with supplies already owned', 850),
+  ('craft-from-stash', 'Craft something from the supply stash', 850),
+  ('room-reset', 'Mood-lighting room reset', 850),
+  ('photo-sorting', 'Memory-photo sorting night', 900),
+  ('fancy-breakfast', 'Fancy breakfast at home', 900),
+  ('breakfast-in-bed', 'Breakfast in bed', 900),
+  ('indoor-picnic', 'Indoor picnic', 950),
+  ('pillow-cinema', 'Floor-pillow home cinema', 1000),
+  ('karaoke-night', 'Living-room karaoke night', 1000),
+  ('home-concert', 'At-home concert night', 1000),
+  ('coding-hobby', 'Guilt-free coding hobby session', 1100),
+  ('language-practice', 'Language or skill-learning hour', 1100),
+  ('new-recipe', 'Try a recipe with pantry ingredients', 1100),
+  ('baking-afternoon', 'Baking afternoon', 1200),
+  ('virtual-hangout', 'Long virtual friend hangout', 1200),
+  ('long-catch-up', 'Long family or friend call', 1200),
+  ('bike-ride', 'Bike ride or long neighborhood walk', 1300),
+  ('sunrise-outing', 'Sunrise outing', 1400),
+  ('free-museum', 'Free museum or community event', 1400),
+  ('thrift-hunt', 'Small-budget thrift treasure hunt', 1500),
+  ('neighborhood-picnic', 'Neighborhood picnic', 1500),
+  ('game-tournament', 'Home game tournament', 1800),
+  ('movie-marathon', 'Movie or series marathon', 2200),
+  ('epic-game-day', 'Epic all-day gaming day', 3000),
+  ('creative-sprint', 'All-day creative project sprint', 3500),
+  ('living-room-camp', 'Living-room camping night', 3500),
+  ('perfect-day', 'Plan a completely pressure-free day', 6000);

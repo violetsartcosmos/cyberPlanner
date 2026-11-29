@@ -425,6 +425,28 @@ test("Prisma preserves planner, points, and Google database behavior", async () 
       assert.deepEqual(await pointsResponse.json(), await points.getPointsSummary(date));
       const rewardsResponse = await questRequest("http://localhost/api/rewards", "GET");
       const rewardList = await rewardsResponse.json();
+      assert.equal(rewardList.length, 62);
+      assert.ok(rewardList.some((reward) => reward.id === "snacks"));
+      assert.ok(rewardList.some((reward) => reward.id === "epic-game-day"));
+      for (let rewardIndex = 1; rewardIndex < rewardList.length; rewardIndex += 1) {
+        assert.ok(rewardList[rewardIndex - 1].cost <= rewardList[rewardIndex].cost);
+      }
+      const createdRewardResponse = await questRequest("http://localhost/api/rewards", "POST", {
+        title: "  Database reward  ", cost: 1,
+      });
+      assert.equal(createdRewardResponse.status, 201);
+      const createdReward = await createdRewardResponse.json();
+      assert.equal(createdReward.title, "Database reward");
+      const renamedReward = await questRequest(`http://localhost/api/rewards/${createdReward.id}`, "PATCH", {
+        title: "Renamed reward", cost: 2,
+      });
+      assert.equal(renamedReward.status, 200);
+      assert.deepEqual(await renamedReward.json(), {
+        id: createdReward.id, title: "Renamed reward", cost: 2,
+      });
+      assert.equal((await questRequest(`http://localhost/api/rewards/${createdReward.id}`, "DELETE")).status, 204);
+      assert.equal((await questRequest(`http://localhost/api/rewards/${createdReward.id}`, "GET")).status, 404);
+      assert.equal((await questRequest(`http://localhost/api/rewards/${createdReward.id}/redemptions`, "POST")).status, 404);
       const currentBalance = (await points.getPointsSummary(date)).balance;
       const affordable = rewardList.find((reward) => reward.cost <= currentBalance);
       const expensive = rewardList.find((reward) => reward.cost > currentBalance);

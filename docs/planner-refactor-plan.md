@@ -512,7 +512,7 @@ simple CRUD exercise; do not invent definition editing or ledger CRUD.
 
 #### Starting the next Python slice
 
-The current next new feature slice is **6d.9, Rewards and redemptions**.
+The current next new feature slice is **6d.10, Profile summary**.
 Earlier unchecked items in 6d.2–6d.4 are prerequisite/cutover
 cleanup, not the next feature sequence. When 6d.9 is complete, move the
 “current next” marker to the next new slice and repeat.
@@ -647,10 +647,15 @@ where to start:
 ##### 6d.9. Rewards and redemptions
 
 - **Start here after quest templates.**
-- [ ] Implement `GET /api/rewards` and
+- [X] Implement `GET /api/rewards` and
   `POST /api/rewards/{id}/redemptions` in `cyberServer/app/rewards.py`.
-- [ ] Match the server catalogue and costs. Keep lifetime XP separate from
+- [X] Match the server catalogue and costs. Keep lifetime XP separate from
   balance and serialize concurrent spending so balance cannot be overdrawn.
+- [X] Persist the catalogue in `rewards`, seed the original definitions, and
+  add active-only create, read, PATCH, and soft-delete operations in Node and
+  Python. Preserve historical redemption names and costs in `point_ledger`.
+- [X] Keep reward ordering derived from cost/title rather than mutable
+  positions. Seed inexpensive at-home experiences with a range of fair prices.
 - Node route references: reward handlers in `server/points/routes.ts`.
 - Node service/data references: `redeemReward` in `server/points/service.ts`
   and the `rewards` catalogue in `shared/planner/definitions.ts`.
@@ -858,6 +863,46 @@ where to start:
   rollback to Node without schema divergence. Remove a Node route/service only
   after its Python replacement, dependent effects, and UI revalidation pass.
   Update setup, deployment, API, and architecture docs with each cutover.
+
+#### 6f. AI-assisted model authoring
+
+Add this only after the Python parity routes and security cutover gates pass.
+The AI should propose structured resource data for review; it must not bypass
+normal route validation, authorization, ownership, constraints, or ledger
+rules by writing the database directly.
+
+- [ ] Define one authenticated, same-origin `POST /api/ai/proposals` contract
+  with a bounded model/resource name, a user request, and optional context
+  such as a planner date or parent ID. Use OpenAI structured outputs matching
+  typed per-resource schemas; reject unsupported model names and unknown JSON
+  fields before returning a proposal.
+- [ ] Support proposal creation for user-owned definitions: rewards,
+  achievements, routine tasks and groups, therapy exercises, therapy sessions
+  and exercise assignments, quests and quest templates, journals, external
+  tasks, and bookmarks. Decide separately whether provider-owned Google/Gmail
+  items and book records may be proposed or remain synchronization-owned.
+- [ ] Keep append-only and derived records read-only: point-ledger rows,
+  gamification state, routine/therapy completions, quest completion timestamps,
+  accepted-template history, awarded XP, progress revisions, OAuth tokens, and
+  encrypted Google connection values. Those models may inform prompts but must
+  not be directly generated or edited.
+- [ ] Return a draft containing the exact typed POST/PATCH body, target item
+  URL, HTTP method, concise explanation, and validation warnings. The React UI
+  must preview the draft and require an explicit second user action through
+  the normal resource endpoint; never auto-submit a generated write.
+- [ ] For edits, load the current resource server-side and include only the
+  requested changed fields. For creates, let normal UUID/integer ID, timestamp,
+  ordering, ownership, and point calculation rules remain server-owned. Retry
+  provider schema errors only through a bounded retry with the same explicit
+  task context.
+- [ ] Store no provider credentials in React and never log raw prompts,
+  responses, journals, email text, tokens, or health data. Use an environment-
+  configured OpenAI key, request timeouts, rate limits, request-size limits,
+  no-store responses, CSRF protection, and a non-content audit record.
+- [ ] Add focused schema/rejection tests for every supported model before any
+  UI. Add integration tests proving proposals cannot create ledger awards,
+  bypass soft-delete/state rules, change authenticated ownership, or send
+  writes without the second confirmation action.
 
 **Journal implementation status:** The loopback-only Python journal routes and
 focused fake-connection tests are implemented. An isolated persistence test

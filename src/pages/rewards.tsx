@@ -11,6 +11,7 @@ export default function RewardsRoute() {
       <div className="col-12">
         <RewardShop
           balance={data.balance}
+          rewards={data.rewards}
           selected={selected}
           redemptions={data.redemptions}
         />

@@ -1,3 +1,4 @@
+import time
 from datetime import date, datetime, timezone
 
 import psycopg
@@ -44,6 +45,47 @@ def award_points(
             advance_point_achievements(connection, points)
         )
     return {"awarded": award is not None, "earnedAchievements": earned_achievements}
+
+
+# Spend points only when the current balance covers an already-validated reward.
+# @param reward_id - The reward ID stored in the ledger.
+# @param reward_name - The reward name stored as a redemption snapshot.
+# @param cost - The positive number of points to spend.
+# @param connection - The database connection supplied for this request.
+# @returns The resulting balance and whether the reward was redeemed.
+def spend_points(
+    reward_id: str,
+    reward_name: str,
+    cost: int,
+    connection: psycopg.Connection,
+) -> tuple[int, bool]:
+    for attempt in range(6):
+        try:
+            with connection.transaction():
+                connection.execute(
+                    "SET TRANSACTION ISOLATION LEVEL SERIALIZABLE"
+                )
+                row = connection.execute(
+                    "SELECT COALESCE(SUM(amount), 0) AS balance FROM point_ledger"
+                ).fetchone()
+                balance = row["balance"]
+                if balance < cost:
+                    return balance, False
+                connection.execute(
+                    """
+                    INSERT INTO point_ledger
+                        (amount, entry_type, reward_id, reward_name)
+                    VALUES (%s, 'spend', %s, %s)
+                    """,
+                    (-cost, reward_id, reward_name),
+                )
+                return balance - cost, True
+        except psycopg.errors.SerializationFailure:
+            if attempt == 5:
+                raise
+            time.sleep(0.01 * (2**attempt))
+
+    raise RuntimeError("Reward redemption retry loop ended unexpectedly.")
 
 
 # Read balance and date-scoped point information in one consistent snapshot.

@@ -90,6 +90,19 @@ test("API routes preserve authentication and reject cross-origin submissions", a
     plugins: [{
       name: "isolated-resource-services",
       transform(_code, id) {
+        if (id.replaceAll("\\", "/").endsWith("/server/points/service.ts")) {
+          return `
+            export const getPointsSummary = async () => ({
+              balance: 0, todayPoints: 0, earnedTaskKeys: [], redemptions: [],
+            });
+            export const listRewards = async () => [];
+            export const getReward = async () => null;
+            export const createReward = async () => ({ id: "new", title: "New", cost: 10 });
+            export const updateReward = async () => ({ id: "new", title: "New", cost: 10 });
+            export const deleteReward = async () => {};
+            export const redeemReward = async () => ({ redeemed: false, balance: 0 });
+          `;
+        }
         if (id.replaceAll("\\", "/").endsWith("/server/journals/service.ts")) {
           return `
             export const getJournal = (...args) => globalThis.journalRouteTest.getJournal(...args);

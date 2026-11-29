@@ -78,19 +78,25 @@ test("the quest-board loader reads only quests", async (t) => {
 });
 
 test("the rewards loader reads selected-date points, balance and redemption history", async (t) => {
-  let requestedUrl;
+  const requestedUrls = [];
   t.mock.method(globalThis, "fetch", async (input) => {
-    requestedUrl = input;
-    return Response.json({
-      balance: 90,
-      redemptions: [{ rewardId: "snacks", rewardName: "Snacks", amount: 10, createdAt: "2026-11-21T12:00:00.000Z" }],
-      todayPoints: 20,
-      earnedTaskKeys: [],
-    });
+    requestedUrls.push(input);
+    return Response.json(input.includes("/api/rewards")
+      ? [{ id: "snacks", title: "Snacks", cost: 50 }]
+      : {
+        balance: 90,
+        redemptions: [{ rewardId: "snacks", rewardName: "Snacks", amount: 10, createdAt: "2026-11-21T12:00:00.000Z" }],
+        todayPoints: 20,
+        earnedTaskKeys: [],
+      });
   });
   const result = await rewardsLoader({ request: new Request("http://localhost/rewards?date=2026-11-21") });
-  assert.equal(requestedUrl, "/api/points?date=2026-11-21");
+  assert.deepEqual(requestedUrls.sort(), [
+    "/api/points?date=2026-11-21",
+    "/api/rewards",
+  ]);
   assert.equal(result.balance, 90);
+  assert.deepEqual(result.rewards, [{ id: "snacks", title: "Snacks", cost: 50 }]);
   assert.equal(result.redemptions.length, 1);
 });
 
