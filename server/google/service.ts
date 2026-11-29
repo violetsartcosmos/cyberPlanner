@@ -157,6 +157,32 @@ export type GmailSearchResult = {
 // Gmail's "me" alias refers to the account authenticated by the access token.
 const authenticatedGmailUser = "me";
 
+/**
+ * Send a medication reminder to the configured Google account.
+ * @param subject - Concise notification subject.
+ * @param body - Medication and escalation message.
+ * @returns The Gmail message ID.
+ */
+export async function sendMedicationEmail(subject: string, body: string) {
+  const { gmail } = await getGoogleClients();
+  const recipient = process.env.GOOGLE_ALLOWED_EMAIL;
+  if (!recipient) throw new Error("GOOGLE_ALLOWED_EMAIL is required.");
+  const smsRecipient = process.env.MEDICATION_SMS_EMAIL?.trim();
+  const recipients = [recipient, ...(smsRecipient ? [smsRecipient] : [])].join(", ");
+  const message = [
+    `To: ${recipients}`,
+    `Subject: ${subject}`,
+    "Content-Type: text/plain; charset=utf-8",
+    "",
+    body,
+  ].join("\r\n");
+  const response = await gmail.users.messages.send({
+    userId: authenticatedGmailUser,
+    requestBody: { raw: Buffer.from(message).toString("base64url") },
+  });
+  return response.data.id ?? null;
+}
+
 export async function searchGmail(query: string) {
   const search = query.trim();
   if (!search) return [];

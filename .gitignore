@@ -8,6 +8,7 @@
 /cyberServer/.pytest_cache/
 /cyberServer/**/__pycache__/
 /cyberServer/*.egg-info/
+/docs/meds_data*
 
 # React Router
 /.react-router/

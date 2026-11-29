@@ -85,6 +85,114 @@ model GamificationState {
   @@map("gamification_state")
 }
 
+model Medication {
+  id             String                 @id @default(uuid()) @db.Uuid
+  sourceKey      String                 @unique @map("source_key")
+  displayName    String                 @map("display_name")
+  medicalName    String                 @map("medical_name")
+  dosageText     String                 @map("dosage_text")
+  instructions   String                 @default("")
+  sourceNotes    String                 @default("") @map("source_notes")
+  critical       Boolean                @default(false)
+  active         Boolean                @default(true)
+  reviewRequired Boolean                @default(true) @map("review_required")
+  createdAt      DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
+  refill         MedicationRefill?
+  schedules      MedicationSchedule[]
+  occurrences    MedicationOccurrence[]
+  doses          MedicationDose[]
+
+  @@map("medications")
+}
+
+model MedicationRefill {
+  id               String     @id @default(uuid()) @db.Uuid
+  medicationId     String     @unique @map("medication_id") @db.Uuid
+  quantityOnHand   Int        @map("quantity_on_hand")
+  refillQuantity   Int?       @map("refill_quantity")
+  unitsPerDose     Int        @default(1) @map("units_per_dose")
+  lowStockQuantity Int        @default(0) @map("low_stock_quantity")
+  refillBy         DateTime?  @map("refill_by") @db.Date
+  refillsRemaining Int?       @map("refills_remaining")
+  medication       Medication @relation(fields: [medicationId], references: [id], onDelete: Cascade)
+
+  @@map("medication_refills")
+}
+
+model MedicationSchedule {
+  id                String                 @id @default(uuid()) @db.Uuid
+  medicationId      String                 @map("medication_id") @db.Uuid
+  name              String
+  frequency         String
+  intervalMinutes   Int?                   @map("interval_minutes")
+  repeatDays        Int[]                  @map("repeat_days")
+  localTime         String                 @map("local_time")
+  timeZone          String                 @map("time_zone")
+  startDate         DateTime               @map("start_date") @db.Date
+  endDate           DateTime?              @map("end_date") @db.Date
+  severity          Int                    @default(1)
+  recheckMinutes    Int                    @default(15) @map("recheck_minutes")
+  sound             String                 @default("default")
+  enabled           Boolean                @default(false)
+  googleEventId     String?                @map("google_event_id")
+  createdAt         DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
+  medication        Medication             @relation(fields: [medicationId], references: [id], onDelete: Cascade)
+  occurrences       MedicationOccurrence[]
+
+  @@index([medicationId, enabled])
+  @@map("medication_schedules")
+}
+
+model MedicationOccurrence {
+  id            String                @id @default(uuid()) @db.Uuid
+  medicationId  String                @map("medication_id") @db.Uuid
+  scheduleId    String                @map("schedule_id") @db.Uuid
+  scheduledAt   DateTime              @map("scheduled_at") @db.Timestamptz(6)
+  severity      Int                   @default(1)
+  nextCheckAt   DateTime              @map("next_check_at") @db.Timestamptz(6)
+  lastNotifiedAt DateTime?            @map("last_notified_at") @db.Timestamptz(6)
+  snoozedUntil  DateTime?             @map("snoozed_until") @db.Timestamptz(6)
+  acknowledgedAt DateTime?            @map("acknowledged_at") @db.Timestamptz(6)
+  createdAt     DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  medication    Medication            @relation(fields: [medicationId], references: [id], onDelete: Cascade)
+  schedule      MedicationSchedule    @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  dose          MedicationDose?
+  deliveries    MedicationDelivery[]
+
+  @@unique([scheduleId, scheduledAt])
+  @@index([nextCheckAt, acknowledgedAt])
+  @@map("medication_occurrences")
+}
+
+model MedicationDose {
+  id              String               @id @default(uuid()) @db.Uuid
+  medicationId    String               @map("medication_id") @db.Uuid
+  occurrenceId    String?              @unique @map("occurrence_id") @db.Uuid
+  takenAt         DateTime             @default(now()) @map("taken_at") @db.Timestamptz(6)
+  quantity        Int                  @default(1)
+  note            String               @default("")
+  medication      Medication           @relation(fields: [medicationId], references: [id], onDelete: Cascade)
+  occurrence      MedicationOccurrence? @relation(fields: [occurrenceId], references: [id], onDelete: SetNull)
+
+  @@index([medicationId, takenAt])
+  @@map("medication_doses")
+}
+
+model MedicationDelivery {
+  id             String               @id @default(uuid()) @db.Uuid
+  occurrenceId   String               @map("occurrence_id") @db.Uuid
+  channel        String
+  severity       Int
+  deliveredAt    DateTime             @default(now()) @map("delivered_at") @db.Timestamptz(6)
+  externalId     String?              @map("external_id")
+  occurrence     MedicationOccurrence @relation(fields: [occurrenceId], references: [id], onDelete: Cascade)
+
+  @@unique([occurrenceId, channel, severity])
+  @@map("medication_deliveries")
+}
+
 model TherapyExercise {
   id           String                   @id
   name         String

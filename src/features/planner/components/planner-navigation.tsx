@@ -8,6 +8,7 @@ import {
   Gift,
   LayoutDashboard,
   NotebookPen,
+  Pill,
   ScrollText,
   Swords,
   UserRound,
@@ -27,6 +28,7 @@ const journalNavigation: NavigationItem = ["journal", "Journal", NotebookPen];
 const booksNavigation: NavigationItem = ["books", "Library", BookOpen];
 const rewardsNavigation: NavigationItem = ["rewards", "Shop", Gift];
 const profileNavigation: NavigationItem = ["profile", "Profile", UserRound];
+const medicationsNavigation: NavigationItem = ["medications", "Medications", Pill];
 
 export const navigationSections: readonly NavigationItem[] = [
   dashboardNavigation,
@@ -37,6 +39,7 @@ export const navigationSections: readonly NavigationItem[] = [
   journalNavigation,
   booksNavigation,
   rewardsNavigation,
+  medicationsNavigation,
   profileNavigation,
 ];
 

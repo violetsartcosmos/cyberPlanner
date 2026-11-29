@@ -14,6 +14,7 @@ import { therapyRoutes } from "./therapy/routes";
 import { externalTaskRoutes } from "./external-tasks/routes";
 import { plannerRoutes } from "./planner/routes";
 import { sessionRoutes } from "./session/routes";
+import { medicationRoutes } from "./medications/routes";
 
 export const app = new Hono();
 
@@ -46,6 +47,7 @@ app.route("/api", pointsRoutes);
 app.route("/api", googleRoutes);
 app.route("/api", plannerRoutes);
 app.route("/api", sessionRoutes);
+app.route("/api/medications", medicationRoutes);
 
 // Starts the configured Google OAuth flow.
 app.get("/auth/google", () => beginGoogleAuthorization());

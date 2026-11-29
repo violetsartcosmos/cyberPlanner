@@ -694,22 +694,43 @@ where to start:
 
 ##### 6d.10a. Medication alarms
 
-- [ ] Define the medication-alarm resource and page contract before
+- [X] Define the medication-alarm resource and page contract before
   implementation. Keep it independent of routines, points, achievements,
   quests, and selected calendar state.
-- [ ] Preserve authenticated CRUD for medication labels, dosage text, local
+- [X] Store Medication, MedicationRefill, MedicationSchedule,
+  MedicationOccurrence, MedicationDose, and MedicationDelivery records
+  separately so schedule edits never rewrite dose history.
+- [X] Import photographed labels from an ignored local CSV with
+  `review_required` preserved. Do not activate imported schedules automatically.
+- [X] Preserve authenticated CRUD for medication labels, dosage text, local
   alarm times, weekdays, timezone, and enabled state. Generate stable IDs and
   return timestamps in ISO format.
-- [ ] Add a page-owned read for today's due alarms plus `POST`, `PATCH`, and
+- [X] Add a page-owned read for today's due alarms plus `POST`, `PATCH`, and
   `DELETE` operations on the alarm resource URL. Keep dismissal,
   acknowledgement, and snooze state separate from editing the schedule.
-- [ ] Support browser notifications only after explicit permission is granted.
-  Provide an in-app fallback, prevent duplicate reminders for the same
-  scheduled occurrence, and do not claim alarms can run while the app is fully
-  closed unless a verified service worker or platform integration exists.
+- [X] Support explicit-permission browser notifications, Google Calendar
+  reminder mirrors, and authenticated email escalation. Keep each channel's
+  delivery row unique per occurrence and severity to prevent duplicate
+  reminders. A phone cannot be called directly without an additional telephony
+  provider; Google Calendar notifications are the phone-sync integration.
+- [X] Escalate from a normal reminder to repeated visual/audio reminders to a
+  persistent critical alert, email, and mirrored Google Calendar reminder.
+  Every severity must retain Taken, Snooze, and Disable schedule actions;
+  missed-dose behavior must never invent a medical instruction or change a dose.
 - [ ] Add focused contract, persistence, timezone/DST, duplicate-occurrence,
   permission-denied, and disabled-alarm tests. Store no health-provider or
   prescription synchronization credentials.
+
+Run `npm run meds:import -- --apply` after updating the ignored private CSV.
+Run `npm run meds:alarms` while the planner server is online to materialize
+occurrences and send critical Gmail escalation. Reconnect Google after the Gmail
+send scope change, review each imported label, then enable schedules and their
+optional Calendar mirrors from `/medications`. Estradiol was not photographed;
+its seeded placeholder has no dose or schedule and remains review-required.
+Optional SMS backup: set `MEDICATION_SMS_EMAIL` in the ignored `.env` to the
+carrier-provided email-to-SMS address for the phone. The critical Gmail message
+then goes to both the configured Google email and that SMS gateway. Confirm the
+gateway using a test email before relying on it.
 
 ##### 6d.11. Session shell and authentication
 

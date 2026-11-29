@@ -9,6 +9,8 @@
     "generate-secrets": "node scripts/generate-secrets.mjs",
     "backup:books": "node scripts/backup-books.mjs ebooks",
     "backup:audible": "node scripts/backup-books.mjs audiblebooks",
+    "meds:import": "tsx scripts/import-medications.mts",
+    "meds:alarms": "tsx scripts/run-medication-alarms.mts",
     "postinstall": "prisma generate",
     "db:migrate": "prisma migrate deploy",
     "db:studio": "prisma studio",

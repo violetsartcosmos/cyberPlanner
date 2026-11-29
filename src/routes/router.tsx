@@ -18,6 +18,13 @@ import {
   createJournalAction, journalLoader, journalMarkersLoader, journalResourceAction,
 } from "../features/planner/services/journal-actions";
 import { profileLoader } from "../features/planner/services/profile-route";
+import MedicationsPage from "../pages/medications";
+import {
+  createMedicationScheduleAction,
+  medicationAction,
+  medicationScheduleAction,
+  medicationsLoader,
+} from "../features/medications/services/medication-route";
 import {
   calendarLoader, createCalendarEventAction, gmailMessagesLoader, importGmailAction,
   syncGoogleTasksAction, updateCalendarEventAction,
@@ -111,6 +118,10 @@ export const router = createBrowserRouter([{
     { path: "rewards", Component: RewardsPage, loader: rewardsLoader, ErrorBoundary: PageError },
     { path: "rewards/:id/redemptions", action: redeemRewardAction, ErrorBoundary: PageError },
     { path: "profile", Component: ProfilePage, loader: profileLoader, ErrorBoundary: PageError },
+    { path: "medications", Component: MedicationsPage, loader: medicationsLoader, ErrorBoundary: PageError },
+    { path: "medications/:id", action: medicationAction, ErrorBoundary: PageError },
+    { path: "medications/schedules", action: createMedicationScheduleAction, ErrorBoundary: PageError },
+    { path: "medications/schedules/:id", action: medicationScheduleAction, ErrorBoundary: PageError },
     { path: "profile/achievements", action: createAchievementAction, ErrorBoundary: PageError },
     { path: "physical-therapy", Component: PhysicalTherapyPlan, loader: therapyLoader, ErrorBoundary: PageError },
   ],
