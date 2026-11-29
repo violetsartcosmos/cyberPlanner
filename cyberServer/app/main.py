@@ -21,6 +21,11 @@ from app.quests import router as quests_router
 from app.quest_templates import router as quest_templates_router
 from app.rewards import router as rewards_router
 from app.profile import router as profile_router
+from app.therapy import router as therapy_router
+from app.routines import router as routines_router
+from app.achievements import router as achievements_router
+from app.medications import router as medications_router
+
 
 app = FastAPI(title="CyberPlanner API")
 
@@ -39,12 +44,16 @@ async def journal_http_error(request: Request, error: HTTPException) -> Response
             "/api/quest-templates",
             "/api/rewards",
             "/api/profile",
+            "/api/routines",
+            "/api/achievements",
+            "/api/therapy",
+            "/api/medications",
         )
     ):
         response = JSONResponse(
             status_code=error.status_code, content={"error": error.detail}
         )
-        if request.url.path.startswith("/api/profile"):
+        if request.url.path.startswith(("/api/profile", "/api/medications")):
             response.headers["Cache-Control"] = "no-store"
         return response
     return await http_exception_handler(request, error)
@@ -82,6 +91,10 @@ app.include_router(quests_router)
 app.include_router(quest_templates_router)
 app.include_router(rewards_router)
 app.include_router(profile_router)
+app.include_router(therapy_router)
+app.include_router(routines_router)
+app.include_router(achievements_router)
+app.include_router(medications_router)
 
 
 @app.get("/health")

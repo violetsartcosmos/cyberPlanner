@@ -694,6 +694,13 @@ where to start:
 
 ##### 6d.10a. Medication alarms
 
+- [X] Add and mount the authenticated Python router skeleton in
+  `cyberServer/app/medications.py`. Preserve every Node URL and return explicit
+  `501` responses until each operation passes parity tests.
+- [ ] Port medication list/review/deactivation, schedule CRUD, reminders,
+  occurrence materialization, dose recording, refill decrement, delivery
+  deduplication, Google Calendar mirroring, Gmail/SMS escalation, and worker
+  startup into Python.
 - [X] Define the medication-alarm resource and page contract before
   implementation. Keep it independent of routines, points, achievements,
   quests, and selected calendar state.
@@ -926,6 +933,29 @@ gateway using a test email before relying on it.
   rollback to Node without schema divergence. Remove a Node route/service only
   after its Python replacement, dependent effects, and UI revalidation pass.
   Update setup, deployment, API, and architecture docs with each cutover.
+
+#### 6e.1. Hosting and client strategy
+
+- [ ] Keep the first online version a private progressive web app before
+  starting a native mobile rewrite. Reuse the React UI and authenticated API.
+- [ ] Prefer a managed container plus managed PostgreSQL. Medication occurrence
+  checks need an always-running or frequently scheduled worker, not a sleeping
+  web process.
+- [ ] Evaluate AWS as the production path: App Runner or ECS, EventBridge plus
+  Lambda or a container worker, RDS PostgreSQL, S3 for private books/backups,
+  CloudWatch, and Secrets Manager.
+- [ ] Compare AWS against a simpler free or low-cost pilot such as Render,
+  Railway, Neon, or Supabase. Document sleep limits, backups, egress, region,
+  custom-domain HTTPS, and worker reliability before choosing.
+- [ ] Do not store medication photos or CSVs in Git or public object storage.
+  Encrypt connections/backups, restrict database access, rotate credentials,
+  and retain only the configured account's access.
+- [ ] Add staging and a disposable database before moving personal data.
+  Verify OAuth redirects, Gmail sending, Calendar reminders, timezone behavior,
+  backups/restores, worker recovery, and account deletion.
+- [ ] Keep native iOS/Android packaging as a later option if PWA limitations
+  require system-level alarms or stronger background execution. Keep the same
+  backend rather than creating a separate mobile API.
 
 #### 6f. AI-assisted model authoring
 
