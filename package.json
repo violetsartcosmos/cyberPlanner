@@ -7,7 +7,7 @@
     "dev": "concurrently -k -n api,client \"tsx server/index.ts\" \"vite\"",
     "start": "node -e \"process.env.NODE_ENV='production'; import('./build/server/index.js')\"",
     "generate-secrets": "node scripts/generate-secrets.mjs",
-    "backup:books": "node scripts/backup-books.mjs",
+    "backup:books": "node scripts/backup-books.mjs ebooks",
     "backup:audible": "node scripts/backup-books.mjs audiblebooks",
     "postinstall": "prisma generate",
     "db:migrate": "prisma migrate deploy",

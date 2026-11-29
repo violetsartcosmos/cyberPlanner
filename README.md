@@ -85,7 +85,7 @@ The [architecture and models guide](docs/models.md) explains the layers, request
 | `npm run test:server`, `npm run test:profile`, `npm run test:books` | Run focused test suites. |
 | `npm run test:book-data` | Run book database and API integration tests against a disposable migrated `TEST_DATABASE_URL`. |
 | `npm run test:database` | Reset the disposable test database's public schema, then run integration tests using `TEST_DATABASE_URL`. |
-| `npm run backup:books`, `npm run backup:audible` | Back up ebook or audiobook files (requires 7-Zip). |
+| `npm run backup:books`, `npm run backup:audible` | Back up ebook or audiobook files to `F:\ebook-backups` (requires 7-Zip). Use `npm run backup:books -- D:\` or `npm run backup:audible -- D:\` to override the drive. |
 
 For details on backups, reading, rewards, and calendar behavior, see the [user guide](docs/guide.md).
 For deployment and OAuth configuration, see the [setup guide](docs/setup.md).

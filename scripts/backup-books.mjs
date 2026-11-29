@@ -60,7 +60,7 @@ export async function backupBooks(source, destination, executable = findSevenZip
     try {
       await link(temporaryArchive, output);
     } catch (error) {
-      if (!["EPERM", "ENOTSUP", "EOPNOTSUPP", "EXDEV"].includes(error.code)) throw error;
+      if (!["EISDIR", "EPERM", "ENOTSUP", "EOPNOTSUPP", "EXDEV"].includes(error.code)) throw error;
       await copyFile(temporaryArchive, output, constants.COPYFILE_EXCL);
     }
     return { path: output, bytes: (await stat(output)).size };
@@ -77,11 +77,12 @@ export async function backupBooks(source, destination, executable = findSevenZip
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   try {
     const source = process.argv[2] ?? "ebooks";
-    if ((source !== "ebooks" && source !== "audiblebooks") || process.argv.length > 3) {
-      throw new Error("Choose either ebooks or audiblebooks as the source.");
+    const destination = join(process.argv[3] ?? "F:\\", "ebook-backups");
+    if ((source !== "ebooks" && source !== "audiblebooks") || process.argv.length > 4) {
+      throw new Error("Choose either ebooks or audiblebooks as the source, followed by an optional backup drive path.");
     }
     console.log("Creating and verifying a maximum-compression 7z snapshot. This may take a while.");
-    const result = await backupBooks(source, "ebook-backups");
+    const result = await backupBooks(source, destination);
     console.log(`Created ${result.path} (${(result.bytes / 1024 ** 3).toFixed(2)} GiB).`);
   } catch (error) {
     console.error(`Book backup failed: ${error instanceof Error ? error.message : String(error)}`);

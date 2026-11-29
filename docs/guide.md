@@ -67,9 +67,9 @@ npm run backup:books
 npm run backup:audible
 ```
 
-Each command creates and verifies a dated, maximum-compression `.7z` snapshot in `ebook-backups/`, retaining previous snapshots. The first backs up the whole `ebooks/` folder; the second backs up all of `audiblebooks/`, including non-M4B files. Wait for downloads to finish and don't change files during a backup. Already compressed books and audio may save little space and can take time.
+Each command creates the `ebook-backups` folder on `F:` if needed, then writes and verifies a dated, maximum-compression `.7z` snapshot. To use another drive, pass its root path with the full command, for example `npm run backup:books -- D:\` or `npm run backup:audible -- D:\`. The first backs up the whole `ebooks/` folder; the second backs up all of `audiblebooks/`, including non-M4B files. Keep the USB drive connected for the entire backup. Wait for downloads to finish and don't change files during a backup. Already compressed books and audio may save little space and can take time.
 
-Archives do **not** contain database progress, bookmarks, imported references, cached covers, or old browser-local positions. Back up PostgreSQL and browser data separately. Archives are **not encrypted** or off-device backups until copied elsewhere; they may contain private files and do not establish rights to the books. To restore, copy an archive to the target device and extract it in the project folder with a 7z-compatible extractor.
+Archives do **not** contain database progress, bookmarks, imported references, cached covers, or old browser-local positions. Back up PostgreSQL and browser data separately. Archives are **not encrypted**; they may contain private files and do not establish rights to the books. To restore, copy an archive to the target device and extract it in the project folder with a 7z-compatible extractor.
 
 The library folders are excluded from Git and Docker build contexts, served only to the signed-in account, and not automatically deployed. For Docker, mount them at `/app/ebooks` and `/app/audiblebooks`; for remote deployments, the files must exist on that server.
 
