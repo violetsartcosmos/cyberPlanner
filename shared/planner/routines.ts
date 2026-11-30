@@ -1,12 +1,12 @@
+import { weekdayNames, type Weekday } from "./weekdays";
+
 export const routineLists = ["morning", "night", "daily"] as const;
 export const routineKinds = ["side", "main", "boss"] as const;
-export const routineWeekdays = [
-  "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday",
-] as const;
+export const routineWeekdays = weekdayNames;
 
 export type RoutineList = (typeof routineLists)[number];
 export type RoutineKind = (typeof routineKinds)[number];
-export type RoutineWeekday = (typeof routineWeekdays)[number];
+export type RoutineWeekday = Weekday;
 
 export type RoutineTask = {
   id: number;

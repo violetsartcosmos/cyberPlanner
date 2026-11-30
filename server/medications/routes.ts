@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import type { MedicationScheduleFrequency } from "../../shared/planner/medications";
 import { noStore, reportServerError, requireSignIn } from "../http";
 import { getDatabase } from "../db/client";
 import {
@@ -83,7 +84,7 @@ medicationRoutes.post("/schedules", noStore, requireSignIn, async (context) => {
 medicationRoutes.patch("/schedules/:id", noStore, requireSignIn, async (context) => {
   const body = await context.req.json<{
     name?: string;
-    frequency?: "daily" | "every_other_day" | "weekly" | "interval";
+    frequency?: MedicationScheduleFrequency;
     intervalMinutes?: number | null;
     repeatDays?: number[];
     localTime?: string;

@@ -1,5 +1,6 @@
 import { useLoaderData, useFetcher } from "react-router";
 import type { Medication } from "../../shared/planner/medications";
+import { weekdayDefinitions } from "../../shared/planner/weekdays";
 import {
   createMedicationScheduleAction,
   medicationAction,
@@ -103,10 +104,10 @@ function MedicationCard({ medication }: { medication: Medication }) {
         </label>
         <fieldset className="medication-weekdays">
           <legend>Weekly days</legend>
-          {["M", "T", "W", "T", "F", "S", "S"].map((weekday, index) => (
-            <label key={`${weekday}-${index}`}>
+          {weekdayDefinitions.map((weekday, index) => (
+            <label key={weekday.name}>
               <input type="checkbox" name="repeatDays" value={index} />
-              {weekday}
+              {weekday.compactLabel}
             </label>
           ))}
         </fieldset>

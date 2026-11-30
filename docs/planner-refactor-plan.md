@@ -938,9 +938,34 @@ gateway using a test email before relying on it.
 
 - [ ] Keep the first online version a private progressive web app before
   starting a native mobile rewrite. Reuse the React UI and authenticated API.
+- [ ] Launch the online PWA with the current Node backend first. The Python
+  parity migration does not block hosting; switch an API route to Python only
+  after that route passes the shared contract and cutover gates.
+- [ ] Add a web app manifest with the app name, short name, theme/background
+  colors, start URL, display mode, and icon paths.
+- [ ] Add installable 192px and 512px icons, including a maskable icon for
+  Android home-screen installation.
+- [ ] Add a service worker and HTTPS-safe caching policy. Never cache
+  authenticated API responses, OAuth flows, medication records, health data,
+  tokens, or private book content.
+- [ ] Integrate PWA notification permission with the existing medication
+  monitor. Provide an explicit install/arm action and a visible permission and
+  offline status.
+- [ ] Add PWA offline behavior only for the shell and safe static assets.
+  Define queued or blocked medication actions explicitly; never show stale
+  medication completion state as successfully saved.
+- [ ] Configure production HTTPS, custom-domain redirects, and same-origin
+  `/api` and `/auth` routing. Add the online OAuth callback and JavaScript
+  origin to Google configuration and keep cookies secure in production.
 - [ ] Prefer a managed container plus managed PostgreSQL. Medication occurrence
   checks need an always-running or frequently scheduled worker, not a sleeping
   web process.
+- [ ] Deploy the web process and medication worker independently, with restart
+  policies, health/readiness checks, deduplicated occurrence delivery, and
+  alerts for missed worker runs or failed Gmail/Calendar delivery.
+- [ ] Test install and update behavior in Android Chrome and iPhone/iPad Safari,
+  including home-screen launch, browser notifications, worker wake behavior,
+  offline messaging, and service-worker upgrades.
 - [ ] Evaluate AWS as the production path: App Runner or ECS, EventBridge plus
   Lambda or a container worker, RDS PostgreSQL, S3 for private books/backups,
   CloudWatch, and Secrets Manager.

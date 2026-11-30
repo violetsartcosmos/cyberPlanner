@@ -1,3 +1,30 @@
+export const medicationScheduleFrequencies = [
+  "daily",
+  "every_other_day",
+  "weekly",
+  "interval",
+] as const;
+
+/** Supported recurrence modes for medication schedules. */
+export type MedicationScheduleFrequency = (typeof medicationScheduleFrequencies)[number];
+
+/** Input required to create a medication schedule. */
+export type MedicationScheduleInput = {
+  medicationId: string;
+  name: string;
+  frequency: MedicationScheduleFrequency;
+  intervalMinutes: number | null;
+  repeatDays: number[];
+  localTime: string;
+  timeZone: string;
+  startDate: string;
+  endDate: string | null;
+  severity: number;
+  recheckMinutes: number;
+  sound: string;
+  enabled: boolean;
+};
+
 /** One imported medication and its persisted refill/alarm configuration. */
 export type Medication = {
   id: string;
@@ -22,7 +49,7 @@ export type Medication = {
 export type MedicationSchedule = {
   id: string;
   name: string;
-  frequency: "daily" | "every_other_day" | "weekly" | "interval";
+  frequency: MedicationScheduleFrequency;
   intervalMinutes: number | null;
   repeatDays: number[];
   localTime: string;

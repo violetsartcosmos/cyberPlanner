@@ -1,6 +1,7 @@
 import { routinesFor, routineWeekday, type RoutineTask } from "./routines";
+import { weekdays } from "./weekdays";
 
-export const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+export { weekdays };
 
 export function dateKey(date: Date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;

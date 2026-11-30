@@ -1,0 +1,26 @@
+import { weekdayDefinition } from "../../shared/planner/weekdays";
+
+type MedicationRecurrence = {
+  frequency: string;
+  intervalMinutes: number | null;
+  repeatDays: number[];
+  endDate: Date | null;
+};
+
+/** Build one Google Calendar recurrence rule for a medication schedule.
+ * @param schedule - Recurrence and end-date fields from the persisted schedule.
+ * @returns The Google Calendar RRULE value.
+ */
+export function medicationRecurrenceRule(schedule: MedicationRecurrence): string {
+  let recurrence = schedule.frequency === "daily"
+    ? "RRULE:FREQ=DAILY"
+    : schedule.frequency === "every_other_day"
+      ? "RRULE:FREQ=DAILY;INTERVAL=2"
+      : schedule.frequency === "weekly"
+        ? `RRULE:FREQ=WEEKLY;BYDAY=${schedule.repeatDays.map((day) => weekdayDefinition(day).recurrenceCode).join(",")}`
+        : `RRULE:FREQ=MINUTELY;INTERVAL=${schedule.intervalMinutes}`;
+  if (schedule.endDate) {
+    recurrence += `;UNTIL=${schedule.endDate.toISOString().slice(0, 10).replaceAll("-", "")}T235959Z`;
+  }
+  return recurrence;
+}

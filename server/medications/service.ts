@@ -1,4 +1,6 @@
 import type { Prisma } from "../generated/prisma/client";
+import type { MedicationScheduleInput } from "../../shared/planner/medications";
+import { medicationRecurrenceRule } from "./calendar";
 import { getDatabase, serializableTransaction } from "../db/client";
 import { getGoogleCalendarClient } from "../google/service";
 
@@ -9,21 +11,7 @@ type MedicationSchedule = Prisma.MedicationScheduleGetPayload<{
   include: { medication: { select: { active: true; reviewRequired: true } } };
 }>;
 
-export type MedicationScheduleInput = {
-  medicationId: string;
-  name: string;
-  frequency: "daily" | "every_other_day" | "weekly" | "interval";
-  intervalMinutes: number | null;
-  repeatDays: number[];
-  localTime: string;
-  timeZone: string;
-  startDate: string;
-  endDate: string | null;
-  severity: number;
-  recheckMinutes: number;
-  sound: string;
-  enabled: boolean;
-};
+export type { MedicationScheduleInput } from "../../shared/planner/medications";
 
 /** Read a local calendar date in an IANA time zone. */
 function dateInTimeZone(value: Date, timeZone: string) {
@@ -341,17 +329,7 @@ export async function mirrorMedicationSchedule(scheduleId: string) {
     schedule.localTime,
     schedule.timeZone,
   );
-  const weekdayCodes = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"];
-  let recurrence = schedule.frequency === "daily"
-    ? "RRULE:FREQ=DAILY"
-    : schedule.frequency === "every_other_day"
-      ? "RRULE:FREQ=DAILY;INTERVAL=2"
-    : schedule.frequency === "weekly"
-      ? `RRULE:FREQ=WEEKLY;BYDAY=${schedule.repeatDays.map((day) => weekdayCodes[day]).join(",")}`
-      : `RRULE:FREQ=MINUTELY;INTERVAL=${schedule.intervalMinutes}`;
-  if (schedule.endDate) {
-    recurrence += `;UNTIL=${schedule.endDate.toISOString().slice(0, 10).replaceAll("-", "")}T235959Z`;
-  }
+  const recurrence = medicationRecurrenceRule(schedule);
   const calendar = await getGoogleCalendarClient();
   const created = await calendar.events.insert({
     calendarId: "primary",

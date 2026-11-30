@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { medicationRecurrenceRule } from "../server/medications/calendar.ts";
 import { medicationSeverity, medicationTimes } from "../server/medications/service.ts";
 
 function schedule(overrides = {}) {
@@ -53,6 +54,15 @@ test("weekly schedules use Monday-through-Sunday indexes", () => {
   assert.deepEqual(times.map((time) => time.toISOString().slice(0, 10)), [
     "2026-11-23", "2026-11-25",
   ]);
+});
+
+test("medication recurrence uses the shared weekday codes", () => {
+  assert.equal(medicationRecurrenceRule({
+    frequency: "weekly",
+    intervalMinutes: null,
+    repeatDays: [0, 2, 6],
+    endDate: new Date("2026-12-31T00:00:00.000Z"),
+  }), "RRULE:FREQ=WEEKLY;BYDAY=MO,WE,SU;UNTIL=20261231T235959Z");
 });
 
 test("review-required or disabled schedules create no occurrences", () => {
