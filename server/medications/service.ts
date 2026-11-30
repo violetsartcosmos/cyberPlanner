@@ -1,5 +1,8 @@
 import type { Prisma } from "../generated/prisma/client";
-import type { MedicationScheduleInput } from "../../shared/planner/medications";
+import {
+  isMedicationScheduleFrequency,
+  type MedicationScheduleInput,
+} from "../../shared/planner/medications";
 import { medicationRecurrenceRule } from "./calendar";
 import { getDatabase, serializableTransaction } from "../db/client";
 import { getGoogleCalendarClient } from "../google/service";
@@ -324,12 +327,20 @@ export async function mirrorMedicationSchedule(scheduleId: string) {
   if (!schedule.enabled || schedule.medication.reviewRequired) {
     throw new Error("Review and enable this medication alarm before mirroring it.");
   }
+  if (!isMedicationScheduleFrequency(schedule.frequency)) {
+    throw new Error("The medication alarm has an invalid frequency.");
+  }
   const startInstant = localTimeToInstant(
     schedule.startDate.toISOString().slice(0, 10),
     schedule.localTime,
     schedule.timeZone,
   );
-  const recurrence = medicationRecurrenceRule(schedule);
+  const recurrence = medicationRecurrenceRule({
+    frequency: schedule.frequency,
+    intervalMinutes: schedule.intervalMinutes,
+    repeatDays: schedule.repeatDays,
+    endDate: schedule.endDate,
+  });
   const calendar = await getGoogleCalendarClient();
   const created = await calendar.events.insert({
     calendarId: "primary",

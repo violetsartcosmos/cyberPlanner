@@ -1,7 +1,8 @@
+import type { MedicationScheduleFrequency } from "../../shared/planner/medications";
 import { weekdayDefinition } from "../../shared/planner/weekdays";
 
 type MedicationRecurrence = {
-  frequency: string;
+  frequency: MedicationScheduleFrequency;
   intervalMinutes: number | null;
   repeatDays: number[];
   endDate: Date | null;
@@ -12,6 +13,9 @@ type MedicationRecurrence = {
  * @returns The Google Calendar RRULE value.
  */
 export function medicationRecurrenceRule(schedule: MedicationRecurrence): string {
+  if (schedule.frequency === "interval" && schedule.intervalMinutes === null) {
+    throw new Error("Interval schedules require interval minutes.");
+  }
   let recurrence = schedule.frequency === "daily"
     ? "RRULE:FREQ=DAILY"
     : schedule.frequency === "every_other_day"

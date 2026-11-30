@@ -65,6 +65,15 @@ test("medication recurrence uses the shared weekday codes", () => {
   }), "RRULE:FREQ=WEEKLY;BYDAY=MO,WE,SU;UNTIL=20261231T235959Z");
 });
 
+test("interval recurrence requires interval minutes", () => {
+  assert.throws(() => medicationRecurrenceRule({
+    frequency: "interval",
+    intervalMinutes: null,
+    repeatDays: [],
+    endDate: null,
+  }), /Interval schedules require interval minutes/);
+});
+
 test("review-required or disabled schedules create no occurrences", () => {
   assert.deepEqual(medicationTimes(
     schedule({ medication: { active: true, reviewRequired: true } }),

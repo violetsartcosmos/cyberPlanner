@@ -8,6 +8,16 @@ export const medicationScheduleFrequencies = [
 /** Supported recurrence modes for medication schedules. */
 export type MedicationScheduleFrequency = (typeof medicationScheduleFrequencies)[number];
 
+/** Check whether a persisted value is a supported medication frequency.
+ * @param value - Frequency value read from storage or an external request.
+ * @returns Whether the value belongs to the supported frequency set.
+ */
+export function isMedicationScheduleFrequency(
+  value: string,
+): value is MedicationScheduleFrequency {
+  return medicationScheduleFrequencies.some((frequency) => frequency === value);
+}
+
 /** Input required to create a medication schedule. */
 export type MedicationScheduleInput = {
   medicationId: string;
