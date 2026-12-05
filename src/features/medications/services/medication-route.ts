@@ -39,6 +39,11 @@ export async function medicationAction({ request, params }: ActionFunctionArgs) 
  */
 export async function createMedicationScheduleAction({ request }: ActionFunctionArgs) {
   const form = await request.formData();
+  const repeatIndefinitely = form.get("repeatIndefinitely") === "true";
+  const endDate = String(form.get("endDate") ?? "");
+  if (!repeatIndefinitely && !endDate) {
+    return { status: 400, error: "Choose an end date or select repeat indefinitely." };
+  }
   const body = {
     medicationId: String(form.get("medicationId")),
     name: String(form.get("name") ?? "Medication alarm"),
@@ -46,11 +51,12 @@ export async function createMedicationScheduleAction({ request }: ActionFunction
     intervalMinutes: form.get("frequency") === "interval"
       ? Number(form.get("intervalMinutes"))
       : null,
+    durationMinutes: Number(form.get("durationMinutes")),
     repeatDays: form.getAll("repeatDays").map(Number),
     localTime: String(form.get("localTime")),
     timeZone: "America/Chicago",
     startDate: String(form.get("startDate")),
-    endDate: null,
+    endDate: repeatIndefinitely ? null : endDate,
     severity: 1,
     recheckMinutes: Number(form.get("recheckMinutes")),
     sound: "default",

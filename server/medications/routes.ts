@@ -74,6 +74,9 @@ medicationRoutes.post("/schedules", noStore, requireSignIn, async (context) => {
     if (error instanceof Error && (
       error.message === "That medication no longer exists."
       || error.message === "Review this medication before enabling its alarm."
+      || error.message === "Choose an end date or select repeat indefinitely."
+      || error.message === "The end date must be on or after the start date."
+      || error.message === "Medication event duration must be a positive whole number of minutes."
     )) {
       return context.json({ error: error.message }, 400);
     }

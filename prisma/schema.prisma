@@ -126,6 +126,7 @@ model MedicationSchedule {
   name              String
   frequency         String
   intervalMinutes   Int?                   @map("interval_minutes")
+  durationMinutes   Int                    @default(10) @map("duration_minutes")
   repeatDays        Int[]                  @map("repeat_days")
   localTime         String                 @map("local_time")
   timeZone          String                 @map("time_zone")

@@ -1,15 +1,23 @@
-from datetime import date
+from datetime import date, datetime, timezone
+from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Response
 
 import psycopg
 
 from app.database import get_connection
+from app.google_calendar import create_google_calendar_event
 from app.session import require_sign_in
 
 router = APIRouter(prefix="/api/medications", tags=["medications"])
 
-
+MEDICATION_SCHEDULE_FREQUENCIES = [
+    "daily",
+    "every_other_day",
+    "weekly",
+    "interval"
+]
 # Set the Node-compatible cache policy on medication skeleton responses.
 # @param response - The response receiving cache controls.
 # @returns No value.
@@ -71,6 +79,7 @@ def list_medications(
                         'name', schedule.name,
                         'frequency', schedule.frequency,
                         'intervalMinutes', schedule.interval_minutes,
+                        'durationMinutes', schedule.duration_minutes,
                         'repeatDays', schedule.repeat_days,
                         'localTime', schedule.local_time,
                         'timeZone', schedule.time_zone,
@@ -98,7 +107,7 @@ def find_medication(
         connection: psycopg.Connection, medication_id
         ) -> dict[str, object]:
     medication = connection.execute(
-        "SELECT * FROM medications WHERE id = :id",
+        "SELECT * FROM medications WHERE id = %(id)s",
         {"id": medication_id}
     ).fetchone()
     if not medication:
@@ -176,8 +185,9 @@ def delete_medication(
     )
 
 
-# Create a medication schedule.
+# Create a medication schedule with a finite or indefinite recurrence and duration.
 # @param response - The HTTP response receiving cache controls.
+# @param data - The medication schedule fields from the request.
 # @returns The future created schedule.
 @router.post("/schedules", status_code=201)
 def create_schedule(
@@ -188,23 +198,44 @@ def create_schedule(
 ) -> dict[str, object]:
     no_store(response)
     medication_id = data.get("medicationId")
+    if "endDate" not in data or data["endDate"] == "":
+        raise HTTPException(
+            status_code=400,
+            detail="Choose an end date or select repeat indefinitely.",
+        )
+    duration_minutes = data.get("durationMinutes")
+    if not isinstance(duration_minutes, int) or isinstance(duration_minutes, bool) or duration_minutes < 1:
+        raise HTTPException(
+            status_code=400,
+            detail="Medication event duration must be a positive whole number of minutes.",
+        )
+    start_date = date.fromisoformat(str(data["startDate"]))
+    end_date = (
+        date.fromisoformat(str(data["endDate"])) if data["endDate"] is not None else None
+    )
+    if end_date is not None and end_date < start_date:
+        raise HTTPException(
+            status_code=400,
+            detail="The end date must be on or after the start date.",
+        )
     medication = find_medication(connection, medication_id)
     if medication is None:
         raise HTTPException(status_code=404, detail="Medication not found")
     schedule = {
         **data,
-        "startDate": date.fromisoformat(str(data["startDate"])),
-        "endDate": (
-            date.fromisoformat(str(data["endDate"])) if data.get("endDate") else None
-        ),
+        "id": uuid4(),
+        "startDate": start_date,
+        "endDate": end_date,
     }
-    return connection.execute(
+    created_schedule = connection.execute(
         """
-        INSERT INTO schedules (
+        INSERT INTO medication_schedules (
+            id,
             medication_id, 
             name,
             frequency,
             interval_minutes,
+            duration_minutes,
             repeat_days,
             local_time,
             time_zone,
@@ -213,25 +244,49 @@ def create_schedule(
             severity,
             recheck_minutes,
             sound,
-            enabled
+            enabled,
+            updated_at
         )
-        VALUES (:medicationId,
-                :name,
-                :frequency,
-                :intervalMinutes,
-                :repeatDays,
-                :localTime,
-                :timeZone,
-                :startDate,
-                :endDate,
-                :severity,
-                :recheckMinutes,
-                :sound,
-                :enabled)
-        RETURNING id
+        VALUES (%(id)s,
+                %(medicationId)s,
+                %(name)s,
+                %(frequency)s,
+                %(intervalMinutes)s,
+                %(durationMinutes)s,
+                %(repeatDays)s,
+                %(localTime)s,
+                %(timeZone)s,
+                %(startDate)s,
+                %(endDate)s,
+                %(severity)s,
+                %(recheckMinutes)s,
+                %(sound)s,
+                %(enabled)s,
+                NOW())
+        RETURNING
+            id,
+            medication_id AS "medicationId",
+            name,
+            frequency,
+            interval_minutes AS "intervalMinutes",
+            duration_minutes AS "durationMinutes",
+            repeat_days AS "repeatDays",
+            local_time AS "localTime",
+            time_zone AS "timeZone",
+            start_date AS "startDate",
+            end_date AS "endDate",
+            severity,
+            recheck_minutes AS "recheckMinutes",
+            sound,
+            enabled,
+            google_event_id AS "googleEventId",
+            created_at AS "createdAt",
+            updated_at AS "updatedAt"
         """,
         schedule
-    )
+    ).fetchone()
+    connection.commit()
+    return created_schedule
 
 
 # Edit or enable one medication schedule.
@@ -246,7 +301,7 @@ def update_schedule(
     connection: psycopg.Connection = Depends(get_connection),
     body: dict[str, object] = Body({
         "name": str,
-        "frequency": "daily" | "every_other_day" | "weekly" | "interval",
+        "frequency": str,
         "intervalMinutes": int | None,
         "repeatDays": list[int],
         "localTime": str,
@@ -313,21 +368,81 @@ def delete_schedule(
         """,
         {"id": schedule_id}
     )
-    
 
+
+# Build the Google Calendar recurrence rule for a medication schedule.
+# @param schedule - The frequency, interval, weekdays, and optional end date.
+# @returns The Google Calendar RRULE value.
+def medication_recurrence_rule(schedule) -> str:
+    match schedule["frequency"]:
+        case "interval":
+            recurrence = f"RRULE:FREQ=MINUTELY;INTERVAL={schedule['interval_minutes']}"
+        case "every_other_day":
+            recurrence = "RRULE:FREQ=DAILY;INTERVAL=2"
+        case "weekly":
+            weekday_codes = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"]
+            days = ",".join(weekday_codes[weekday] for weekday in schedule["repeat_days"])
+            recurrence = f"RRULE:FREQ=WEEKLY;BYDAY={days}"
+        case _:
+            recurrence = "RRULE:FREQ=DAILY"
+
+    if schedule["end_date"]:
+        # Match the Node rule's inclusive end-of-day cutoff in UTC.
+        recurrence += f";UNTIL={schedule['end_date'].isoformat().replace('-', '')}T235959Z"
+    return recurrence
 
 # Mirror one enabled schedule into Google Calendar.
 # @param schedule_id - The schedule UUID from the URL.
 # @param response - The HTTP response receiving cache controls.
-# @returns The future Google event ID and message.
+# @returns The created Google event ID and confirmation message.
 @router.post("/schedules/{schedule_id}/google", status_code=201)
 def mirror_google_schedule(
     schedule_id: str,
     response: Response,
     _email: str = Depends(require_sign_in),
+    connection: psycopg.Connection = Depends(get_connection)
 ) -> dict[str, object]:
     no_store(response)
-    medication_not_implemented()
+    schedule = connection.execute(
+        """
+        SELECT medication_schedules.*,
+               medications.display_name AS medication_display_name,
+               medications.dosage_text AS medication_dosage_text,
+               medications.instructions AS medication_instructions
+        FROM medication_schedules
+        JOIN medications ON medication_schedules.medication_id = medications.id
+        WHERE medication_schedules.id = %(id)s
+        AND medication_schedules.enabled = true
+        AND medications.review_required = false
+        AND medication_schedules.frequency = ANY(%(frequencies)s)
+        AND (medication_schedules.frequency <> 'interval'
+             OR medication_schedules.interval_minutes IS NOT NULL)
+        """,
+        {"id": schedule_id, "frequencies": MEDICATION_SCHEDULE_FREQUENCIES},
+    ).fetchone()
+    if not schedule:
+        raise HTTPException(status_code=404, detail="Schedule not found")
+    start_time = datetime.combine(
+        schedule["start_date"], schedule["local_time"]
+    ).replace(tzinfo=ZoneInfo(schedule["time_zone"])).astimezone(timezone.utc)
+    recurrence_rule = medication_recurrence_rule(schedule)
+    event_id = create_google_calendar_event(
+        schedule, start_time, recurrence_rule, connection
+    )
+    connection.execute(
+        """
+        UPDATE medication_schedules
+        SET google_event_id = %(event_id)s, updated_at = NOW()
+        WHERE id = %(id)s
+        """,
+        {"event_id": event_id, "id": schedule_id},
+    )
+    connection.commit()
+    return {
+        "eventId": event_id,
+        "message": "Google Calendar medication reminders created.",
+    }
+
 
 
 # List due medication occurrences.

@@ -1,4 +1,5 @@
-import { useLoaderData, useFetcher } from "react-router";
+import { useFetcher, useLoaderData } from "react-router";
+import { useState } from "react";
 import type { Medication } from "../../shared/planner/medications";
 import { weekdayDefinitions } from "../../shared/planner/weekdays";
 import {
@@ -37,6 +38,8 @@ export default function MedicationsPage() {
 function MedicationCard({ medication }: { medication: Medication }) {
   const reviewFetcher = useFetcher<typeof medicationAction>();
   const scheduleFetcher = useFetcher<typeof createMedicationScheduleAction>();
+  const scheduleStartDate = new Date().toISOString().slice(0, 10);
+  const [repeatIndefinitely, setRepeatIndefinitely] = useState(false);
   return (
     <section className={`medication-card ${medication.critical ? "critical" : ""}`}>
       <div className="medication-card-heading">
@@ -80,10 +83,41 @@ function MedicationCard({ medication }: { medication: Medication }) {
       >
         <input type="hidden" name="medicationId" value={medication.id} />
         <input type="hidden" name="name" value={`${medication.displayName} dose`} />
-        <input type="hidden" name="startDate" value={new Date().toISOString().slice(0, 10)} />
+        <input type="hidden" name="startDate" value={scheduleStartDate} />
+        {scheduleFetcher.data && (
+          <p className="profile-note" role="status">
+            {scheduleFetcher.data.status < 400
+              ? "Medication schedule saved."
+              : scheduleFetcher.data.error ?? "Could not save medication schedule."}
+          </p>
+        )}
         <label>
           Time
           <input type="time" name="localTime" defaultValue="06:00" required />
+        </label>
+        <label className="medication-check">
+          <input
+            type="checkbox"
+            name="repeatIndefinitely"
+            value="true"
+            checked={repeatIndefinitely}
+            onChange={(event) => setRepeatIndefinitely(event.target.checked)}
+          />
+          Repeat indefinitely
+        </label>
+        <label>
+          Repeat through
+          <input
+            type="date"
+            name="endDate"
+            min={scheduleStartDate}
+            required={!repeatIndefinitely}
+            disabled={repeatIndefinitely}
+          />
+        </label>
+        <label>
+          Event duration (minutes)
+          <input type="number" name="durationMinutes" min="1" step="1" defaultValue="10" required />
         </label>
         <label>
           Frequency
@@ -143,7 +177,13 @@ function MedicationScheduleRow({ schedule }: {
     >
       <div>
         <strong>{schedule.name}</strong>
-        <span>{schedule.localTime} · {schedule.enabled ? "enabled" : "disabled"}</span>
+        <span>
+          {schedule.localTime} · {schedule.enabled ? "enabled" : "disabled"}
+          {schedule.endDate
+            ? ` · through ${schedule.endDate.slice(0, 10)}`
+            : " · indefinitely"}
+          {` · ${schedule.durationMinutes} min`}
+        </span>
       </div>
       <input type="hidden" name="enabled" value={String(!schedule.enabled)} />
       <label className="medication-check">

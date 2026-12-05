@@ -1,4 +1,5 @@
 import type { Prisma } from "../generated/prisma/client";
+import { Temporal } from "@js-temporal/polyfill";
 import {
   isMedicationScheduleFrequency,
   type MedicationScheduleInput,
@@ -16,78 +17,78 @@ type MedicationSchedule = Prisma.MedicationScheduleGetPayload<{
 
 export type { MedicationScheduleInput } from "../../shared/planner/medications";
 
-/** Read a local calendar date in an IANA time zone. */
+/**
+ * Find the calendar date for a date and time in a specific time zone.
+ * @param value - Date and time to check.
+ * @param timeZone - Time zone to use when reading the date.
+ * @returns The year, month, and day in that time zone.
+ */
 function dateInTimeZone(value: Date, timeZone: string) {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone, year: "numeric", month: "2-digit", day: "2-digit",
-  }).formatToParts(value);
-  const part = (type: Intl.DateTimeFormatPartTypes) =>
-    parts.find((entry) => entry.type === type)?.value;
-  return `${part("year")}-${part("month")}-${part("day")}`;
+  return Temporal.Instant.fromEpochMilliseconds(value.getTime())
+    .toZonedDateTimeISO(timeZone)
+    .toPlainDate();
 }
 
-/** Convert a local schedule wall time to an instant, accounting for time-zone offset. */
-function localTimeToInstant(date: string, localTime: string, timeZone: string) {
-  const [year, month, day] = date.split("-").map(Number);
-  const [hour, minutePart] = localTime.split(":").map(Number);
-  const wallTime = Date.UTC(year, month - 1, day, hour, minutePart);
-  let instant = wallTime;
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const parts = new Intl.DateTimeFormat("en-US", {
-      timeZone,
-      year: "numeric", month: "2-digit", day: "2-digit",
-      hour: "2-digit", minute: "2-digit", hourCycle: "h23",
-    }).formatToParts(new Date(instant));
-    const part = (type: Intl.DateTimeFormatPartTypes) =>
-      Number(parts.find((entry) => entry.type === type)?.value);
-    const represented = Date.UTC(
-      part("year"), part("month") - 1, part("day"), part("hour"), part("minute"),
-    );
-    const corrected = wallTime - (represented - instant);
-    if (corrected === instant) break;
-    instant = corrected;
-  }
-  return new Date(instant);
+/**
+ * Turn a schedule's date and local time into a JavaScript date.
+ * @param date - Day of the reminder.
+ * @param localTime - Time shown on the clock for the reminder.
+ * @param timeZone - Time zone where that clock time applies.
+ * @returns The reminder's date and time, ready to compare or save.
+ */
+function localTimeToDate(date: Temporal.PlainDate, localTime: string, timeZone: string) {
+  // In Chicago, when clocks skip 2:30 AM, Temporal uses 3:30 AM. For repeated times, it uses the first.
+  const scheduledTime = Temporal.ZonedDateTime.from(`${date}T${localTime}[${timeZone}]`);
+  return new Date(scheduledTime.epochMilliseconds);
 }
 
-/** Add calendar days without allowing a daylight-saving offset to change the local date. */
-function addDateDays(date: string, days: number) {
-  const [year, month, day] = date.split("-").map(Number);
-  return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10);
-}
-
-/** Determine whether a weekly schedule applies to a calendar date. */
-function appliesToDay(date: string, repeatDays: number[]) {
-  const [year, month, day] = date.split("-").map(Number);
-  const weekday = (new Date(Date.UTC(year, month - 1, day)).getUTCDay() + 6) % 7;
+/**
+ * Determine whether a weekly schedule applies to a calendar date.
+ * @param date - Calendar date to check.
+ * @param repeatDays - Selected weekdays, with Monday as 0 and Sunday as 6.
+ * @returns Whether the schedule applies on that date.
+ */
+function appliesToDay(date: Temporal.PlainDate, repeatDays: number[]) {
+  // Temporal numbers Monday as 1, but repeatDays stores Monday as 0.
+  // Subtract 1 so the weekday matches the numbers saved in repeatDays.
+  const weekday = date.dayOfWeek - 1;
   return repeatDays.includes(weekday);
 }
 
 /**
- * Build the wall-clock occurrences for one medication schedule.
- * @param schedule - Persisted schedule and active medication state.
- * @param from - Earliest instant to materialize.
- * @param until - Latest instant to materialize.
- * @returns Scheduled instants inside the requested range.
+ * Find the reminder times for one medication schedule.
+ * @param schedule - The medication schedule and whether the medication is active.
+ * @param from - Earliest date and time to include.
+ * @param until - Latest date and time to include.
+ * @returns Reminder dates and times between from and until, including both boundaries.
  */
 export function medicationTimes(schedule: MedicationSchedule, from: Date, until: Date) {
   if (!schedule.medication.active || schedule.medication.reviewRequired || !schedule.enabled) {
     return [];
   }
-  const startDate = schedule.startDate.toISOString().slice(0, 10);
-  const endDate = schedule.endDate?.toISOString().slice(0, 10) ?? null;
-  const anchor = localTimeToInstant(startDate, schedule.localTime, schedule.timeZone);
+  // Prisma reads a saved date such as January 2 as midnight UTC.
+  // Reading that time in Chicago would give January 1, so use UTC to keep the saved date.
+  const startDate = dateInTimeZone(schedule.startDate, "UTC");
+  const endDate = schedule.endDate ? dateInTimeZone(schedule.endDate, "UTC") : null;
   if (schedule.frequency === "interval") {
     if (!schedule.intervalMinutes) return [];
-    const interval = schedule.intervalMinutes * minute;
-    const firstStep = Math.max(0, Math.floor((from.getTime() - anchor.getTime()) / interval));
+    // Intervals count actual minutes between reminders, even when daylight saving changes the clock.
+    const firstReminder = localTimeToDate(startDate, schedule.localTime, schedule.timeZone);
+    const firstReminderTime = Temporal.Instant.fromEpochMilliseconds(firstReminder.getTime());
+    const requestedStart = Temporal.Instant.fromEpochMilliseconds(from.getTime());
+    const elapsedMinutes = firstReminderTime.until(requestedStart).total("minutes");
+    // For a 9:00 start repeating every 10 minutes, a range starting at 9:05 begins with 9:10.
+    let intervalsFromStart = Math.ceil(elapsedMinutes / schedule.intervalMinutes);
+    // A range starting before the schedule gives a negative count.
+    // Use 0 so we start with the first reminder instead of creating earlier ones.
+    if (intervalsFromStart < 0) intervalsFromStart = 0;
     const times: Date[] = [];
     for (
-      let scheduledAt = new Date(anchor.getTime() + firstStep * interval);
-      scheduledAt <= until;
-      scheduledAt = new Date(scheduledAt.getTime() + interval)
+      let scheduledAt = firstReminderTime.add({ minutes: intervalsFromStart * schedule.intervalMinutes });
+      scheduledAt.epochMilliseconds <= until.getTime();
+      scheduledAt = scheduledAt.add({ minutes: schedule.intervalMinutes })
     ) {
-      if (scheduledAt >= from) times.push(scheduledAt);
+      times.push(new Date(scheduledAt.epochMilliseconds));
     }
     return times;
   }
@@ -95,25 +96,26 @@ export function medicationTimes(schedule: MedicationSchedule, from: Date, until:
   const firstDate = dateInTimeZone(from, schedule.timeZone);
   const lastDate = dateInTimeZone(until, schedule.timeZone);
   const times: Date[] = [];
-  for (let date = firstDate; date <= lastDate; date = addDateDays(date, 1)) {
-    if (date < startDate || (endDate && date > endDate)) continue;
+  for (let date = firstDate; Temporal.PlainDate.compare(date, lastDate) <= 0; date = date.add({ days: 1 })) {
+    if (Temporal.PlainDate.compare(date, startDate) < 0) continue;
+    if (endDate && Temporal.PlainDate.compare(date, endDate) > 0) continue;
+    // For every other day, keep day 0 (the start date), day 2, day 4, and so on.
     if (
       schedule.frequency === "every_other_day"
-      && (new Date(`${date}T00:00:00.000Z`).getTime()
-        - new Date(`${startDate}T00:00:00.000Z`).getTime()) / (24 * 60 * minute) % 2 !== 0
+      && startDate.until(date).days % 2 !== 0
     ) continue;
     if (schedule.frequency === "weekly" && !appliesToDay(date, schedule.repeatDays)) continue;
-    const scheduledAt = localTimeToInstant(date, schedule.localTime, schedule.timeZone);
+    const scheduledAt = localTimeToDate(date, schedule.localTime, schedule.timeZone);
     if (scheduledAt >= from && scheduledAt <= until) times.push(scheduledAt);
   }
   return times;
 }
 
 /**
- * Materialize future schedule occurrences without duplicate inserts.
- * @param from - Start of the worker's occurrence window.
- * @param until - End of the worker's occurrence window.
- * @returns Number of newly materialized occurrences.
+ * Create upcoming medication reminders without adding duplicates.
+ * @param from - Earliest date and time to include.
+ * @param until - Latest date and time to include.
+ * @returns Number of new reminders created.
  */
 export async function materializeMedicationOccurrences(from: Date, until: Date) {
   const schedules = await getDatabase().medicationSchedule.findMany({
@@ -140,7 +142,7 @@ export async function materializeMedicationOccurrences(from: Date, until: Date) 
  * Calculate an occurrence's reminder intensity from elapsed time.
  * @param initialSeverity - Configured starting severity.
  * @param recheckMinutes - Configured escalation interval.
- * @param scheduledAt - Occurrence's scheduled instant.
+ * @param scheduledAt - Date and time the reminder was scheduled for.
  * @param now - Current worker time.
  * @returns Severity one, two, or three.
  */
@@ -150,9 +152,9 @@ export function medicationSeverity(
   scheduledAt: Date,
   now: Date,
 ) {
-  const elapsedMinutes = Math.max(0, (now.getTime() - scheduledAt.getTime()) / minute);
+  const elapsedMinutes = now > scheduledAt ? (now.getTime() - scheduledAt.getTime()) / minute : 0;
   if (elapsedMinutes >= criticalMinute) return 3;
-  if (elapsedMinutes >= recheckMinutes) return Math.max(2, initialSeverity);
+  if (elapsedMinutes >= recheckMinutes && initialSeverity < 2) return 2;
   return initialSeverity;
 }
 
@@ -262,10 +264,11 @@ export async function recordMedicationDose(
       data: { medicationId, occurrenceId, quantity: doseQuantity },
     });
     if (medication.refill) {
+      const remainingQuantity = medication.refill.quantityOnHand - doseQuantity;
       await client.medicationRefill.update({
         where: { medicationId },
         data: {
-          quantityOnHand: Math.max(0, medication.refill.quantityOnHand - doseQuantity),
+          quantityOnHand: remainingQuantity < 0 ? 0 : remainingQuantity,
         },
       });
     }
@@ -306,6 +309,15 @@ export async function saveMedicationSchedule(input: MedicationScheduleInput) {
   if (input.enabled && medication.reviewRequired) {
     throw new Error("Review this medication before enabling its alarm.");
   }
+  if (input.endDate === undefined) {
+    throw new Error("Choose an end date or select repeat indefinitely.");
+  }
+  if (input.endDate && input.endDate < input.startDate) {
+    throw new Error("The end date must be on or after the start date.");
+  }
+  if (!Number.isInteger(input.durationMinutes) || input.durationMinutes < 1) {
+    throw new Error("Medication event duration must be a positive whole number of minutes.");
+  }
   return getDatabase().medicationSchedule.create({ data: {
     ...input,
     startDate: new Date(`${input.startDate}T00:00:00.000Z`),
@@ -330,8 +342,8 @@ export async function mirrorMedicationSchedule(scheduleId: string) {
   if (!isMedicationScheduleFrequency(schedule.frequency)) {
     throw new Error("The medication alarm has an invalid frequency.");
   }
-  const startInstant = localTimeToInstant(
-    schedule.startDate.toISOString().slice(0, 10),
+  const startTime = localTimeToDate(
+    dateInTimeZone(schedule.startDate, "UTC"),
     schedule.localTime,
     schedule.timeZone,
   );
@@ -347,9 +359,11 @@ export async function mirrorMedicationSchedule(scheduleId: string) {
     requestBody: {
       summary: `Take ${schedule.medication.displayName}`,
       description: `${schedule.medication.dosageText}\n${schedule.medication.instructions}`,
-      start: { dateTime: startInstant.toISOString(), timeZone: schedule.timeZone },
+      start: { dateTime: startTime.toISOString(), timeZone: schedule.timeZone },
       end: {
-        dateTime: new Date(startInstant.getTime() + 10 * minute).toISOString(),
+        dateTime: new Date(
+          startTime.getTime() + schedule.durationMinutes * minute,
+        ).toISOString(),
         timeZone: schedule.timeZone,
       },
       recurrence: [recurrence],

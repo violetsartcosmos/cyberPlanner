@@ -24,6 +24,7 @@ export type MedicationScheduleInput = {
   name: string;
   frequency: MedicationScheduleFrequency;
   intervalMinutes: number | null;
+  durationMinutes: number;
   repeatDays: number[];
   localTime: string;
   timeZone: string;
@@ -61,9 +62,12 @@ export type MedicationSchedule = {
   name: string;
   frequency: MedicationScheduleFrequency;
   intervalMinutes: number | null;
+  durationMinutes: number;
   repeatDays: number[];
   localTime: string;
   timeZone: string;
+  startDate: string;
+  endDate: string | null;
   severity: number;
   recheckMinutes: number;
   sound: string;
