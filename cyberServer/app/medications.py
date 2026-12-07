@@ -192,15 +192,9 @@ def create_schedule(
             status_code=400,
             detail="Choose an end date or select repeat indefinitely.",
         )
-    duration_minutes = data.get("durationMinutes")
-    if not isinstance(duration_minutes, int) or isinstance(duration_minutes, bool) or duration_minutes < 1:
-        raise HTTPException(
-            status_code=400,
-            detail="Medication event duration must be a positive whole number of minutes.",
-        )
-    start_date = date.fromisoformat(str(data["startDate"]))
+    start_date = date.fromisoformat(data["startDate"])
     end_date = (
-        date.fromisoformat(str(data["endDate"])) if data["endDate"] is not None else None
+        date.fromisoformat(data["endDate"]) if data["endDate"] is not None else None
     )
     if end_date is not None and end_date < start_date:
         raise HTTPException(
@@ -416,8 +410,9 @@ def mirror_google_schedule(
     if not schedule:
         raise HTTPException(status_code=404, detail="Schedule not found")
     start_time = datetime.combine(
-        schedule["start_date"], time.fromisoformat(schedule["local_time"])
-    ).replace(tzinfo=ZoneInfo(schedule["time_zone"])).astimezone(timezone.utc)
+        schedule["start_date"], time.fromisoformat(schedule["local_time"]),
+        tzinfo=ZoneInfo(schedule["time_zone"]),
+    )
     recurrence_rule = medication_recurrence_rule(schedule)
     event_id = create_google_calendar_event(
         schedule, start_time, recurrence_rule, connection
@@ -462,7 +457,7 @@ def create_medication_reminders(
         end = datetime.combine(
             schedule["end_date"], time.fromisoformat(schedule["local_time"]),
             tzinfo=ZoneInfo(schedule["time_zone"]),
-        ).astimezone(timezone.utc) if schedule["end_date"] else None
+        ) if schedule["end_date"] else None
         if schedule["frequency"] == "interval":
             # A 30-minute schedule starting at 6:10 repeats at 6:40, 7:10, and so on.
             # Find the first scheduled time on or after the window starts.

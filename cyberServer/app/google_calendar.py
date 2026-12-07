@@ -52,7 +52,7 @@ def get_google_calendar_client(connection: psycopg.Connection) -> Resource:
 
 # Create a recurring medication reminder in the authenticated user's calendar.
 # @param schedule - Medication details and duration used for the event.
-# @param start_time - The first reminder time in UTC.
+# @param start_time - The first reminder time in the schedule's timezone.
 # @param recurrence_rule - The Google Calendar recurrence rule for the reminder.
 # @param connection - The database connection containing the saved refresh token.
 # @returns The ID Google assigned to the calendar event.

@@ -3,6 +3,7 @@ from datetime import date, datetime, timezone
 from zoneinfo import ZoneInfo
 
 import pytest
+import psycopg
 from fastapi.testclient import TestClient
 
 from app.main import app
@@ -152,6 +153,39 @@ def test_create_schedule_persists_end_date_and_duration():
     assert connection.statements[1][1]["durationMinutes"] == 25
     assert "INSERT INTO medication_schedules" in connection.statements[1][0]
     assert connection.committed
+
+
+def test_create_schedule_surfaces_a_database_duration_error():
+    durations = []
+
+    class FakeConnection:
+        def execute(self, query, parameters):
+            if query.startswith("SELECT"):
+                return self
+            durations.append(parameters["durationMinutes"])
+            raise psycopg.errors.CheckViolation("Invalid duration")
+
+        def fetchone(self):
+            return {"id": "medication-id"}
+
+    app.dependency_overrides[require_sign_in] = signed_in_email
+    app.dependency_overrides[get_connection] = lambda: FakeConnection()
+    try:
+        response = TestClient(app, raise_server_exceptions=False).post(
+            "/api/medications/schedules",
+            json={
+                "medicationId": "medication-id",
+                "startDate": "2026-12-05",
+                "endDate": None,
+                "durationMinutes": 0,
+                "enabled": False,
+            },
+        )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 500
+    assert durations == [0]
 
 
 def test_create_schedule_rejects_a_missing_end_date():
@@ -304,6 +338,38 @@ def test_old_interval_reminders_keep_their_anchor_and_include_window_boundaries(
         datetime(2026, 3, 8, 8, 0, tzinfo=timezone.utc),
         datetime(2026, 3, 8, 8, 15, tzinfo=timezone.utc),
         datetime(2026, 3, 8, 8, 30, tzinfo=timezone.utc),
+    ]
+
+
+def test_interval_reminders_stop_at_local_end_time():
+    class FakeConnection:
+        def __init__(self):
+            self.inserted = []
+
+        def execute(self, query, parameters=None):
+            if parameters:
+                self.inserted.append(parameters["scheduled_at"])
+            return self
+
+        def fetchall(self):
+            return [{
+                "id": "schedule-id", "medication_id": "medication-id",
+                "frequency": "interval", "start_date": date(2026, 3, 7), "end_date": date(2026, 3, 8),
+                "local_time": "01:30", "time_zone": "America/Chicago",
+                "interval_minutes": 60, "repeat_days": [], "severity": 1,
+            }]
+
+        def commit(self):
+            pass
+
+    connection = FakeConnection()
+    create_medication_reminders(
+        connection, datetime(2026, 3, 8, 6, 30, tzinfo=timezone.utc),
+        datetime(2026, 3, 8, 9, 30, tzinfo=timezone.utc),
+    )
+    assert connection.inserted == [
+        datetime(2026, 3, 8, 6, 30, tzinfo=timezone.utc),
+        datetime(2026, 3, 8, 7, 30, tzinfo=timezone.utc),
     ]
 
 
@@ -515,7 +581,7 @@ def test_create_google_calendar_event_sends_schedule_and_reminders(monkeypatch):
         "time_zone": "America/Chicago",
         "duration_minutes": 25,
     }
-    start_time = datetime(2026, 12, 5, 15, 0, tzinfo=ZoneInfo("UTC"))
+    start_time = datetime(2026, 12, 5, 9, 0, tzinfo=ZoneInfo("America/Chicago"))
 
     event_id = create_google_calendar_event(
         schedule, start_time, "RRULE:FREQ=DAILY", object()
@@ -527,11 +593,11 @@ def test_create_google_calendar_event_sends_schedule_and_reminders(monkeypatch):
         "summary": "Take Medication",
         "description": "10 mg\nTake with food",
         "start": {
-            "dateTime": "2026-12-05T15:00:00+00:00",
+            "dateTime": "2026-12-05T09:00:00-06:00",
             "timeZone": "America/Chicago",
         },
         "end": {
-            "dateTime": "2026-12-05T15:25:00+00:00",
+            "dateTime": "2026-12-05T09:25:00-06:00",
             "timeZone": "America/Chicago",
         },
         "recurrence": ["RRULE:FREQ=DAILY"],
@@ -553,8 +619,8 @@ def test_mirror_google_schedule_creates_event_and_saves_id(monkeypatch):
 
     schedule = {
         "id": "schedule-id",
-        "start_date": date(2026, 3, 8),
-        "local_time": "02:30",
+        "start_date": date(2026, 12, 5),
+        "local_time": "09:00",
         "time_zone": "America/Chicago",
         "frequency": "daily",
         "interval_minutes": None,
@@ -618,9 +684,8 @@ def test_mirror_google_schedule_creates_event_and_saves_id(monkeypatch):
         "id": "schedule-id",
     }
     assert connection.committed
-    assert captured["start_time"] == datetime(
-        2026, 3, 8, 8, 30, tzinfo=ZoneInfo("UTC")
-    )
+    assert captured["start_time"].isoformat() == "2026-12-05T09:00:00-06:00"
+    assert captured["start_time"].tzinfo == ZoneInfo("America/Chicago")
     assert captured["recurrence_rule"] == "RRULE:FREQ=DAILY;UNTIL=20261231T235959Z"
 
 
