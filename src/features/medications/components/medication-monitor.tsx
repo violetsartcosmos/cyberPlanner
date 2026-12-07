@@ -11,18 +11,25 @@ const pollMilliseconds = 30_000;
 export function MedicationMonitor() {
   const [reminders, setReminders] = useState<MedicationReminder[]>([]);
   const [armed, setArmed] = useState(false);
+  const [error, setError] = useState("");
   const audioContext = useRef<AudioContext | null>(null);
   const delivered = useRef(new Set<string>());
 
   const loadReminders = useCallback(async () => {
     const response = await fetch("/api/medications/reminders");
-    if (!response.ok) return;
+    if (!response.ok) {
+      setError("Could not load medication reminders.");
+      return;
+    }
     const nextReminders = await response.json() as MedicationReminder[];
     setReminders(nextReminders);
     if (!armed) return;
     const reminder = nextReminders[0];
     if (!reminder) return;
-    const deliveryKey = `${reminder.id}:${reminder.severity}`;
+    // Repeat the alarm at the configured interval and again after a snooze.
+    const deliveryKey = `${reminder.id}:${reminder.severity}:${reminder.snoozedUntil}:${Math.floor(
+      (Date.now() - new Date(reminder.scheduledAt).getTime()) / (reminder.schedule.recheckMinutes * 60_000),
+    )}`;
     if (delivered.current.has(deliveryKey)) return;
     delivered.current.add(deliveryKey);
     if ("Notification" in window && Notification.permission === "granted") {
@@ -43,11 +50,12 @@ export function MedicationMonitor() {
       oscillator.start();
       oscillator.stop(context.currentTime + (reminder.severity === 3 ? 2 : 0.8));
     }
-    await fetch(`/api/medications/occurrences/${reminder.id}/deliveries`, {
+    const deliveryResponse = await fetch(`/api/medications/occurrences/${reminder.id}/deliveries`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ channel: "browser", severity: reminder.severity }),
     });
+    if (!deliveryResponse.ok) setError("Could not record medication reminder delivery.");
   }, [armed]);
 
   useEffect(() => {
@@ -66,9 +74,9 @@ export function MedicationMonitor() {
       : "denied";
     audioContext.current ??= new AudioContext();
     if (audioContext.current.state === "suspended") await audioContext.current.resume();
-    setArmed(permission === "granted");
+    setArmed(true);
+    setError(permission === "granted" ? "" : "Browser notifications are unavailable; on-screen and audio alarms remain active.");
     delivered.current.clear();
-    await loadReminders();
   }
 
   /**
@@ -82,7 +90,12 @@ export function MedicationMonitor() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ occurrenceId: reminder.id }),
     });
-    if (response.ok) setReminders((current) => current.filter((item) => item.id !== reminder.id));
+    if (!response.ok) {
+      setError((await response.json()).error);
+      return;
+    }
+    setError("");
+    setReminders((current) => current.filter((item) => item.id !== reminder.id));
   }
 
   /**
@@ -96,7 +109,12 @@ export function MedicationMonitor() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ snoozeMinutes: 10 }),
     });
-    if (response.ok) setReminders((current) => current.filter((item) => item.id !== reminder.id));
+    if (!response.ok) {
+      setError((await response.json()).error);
+      return;
+    }
+    setError("");
+    setReminders((current) => current.filter((item) => item.id !== reminder.id));
   }
 
   /**
@@ -110,12 +128,18 @@ export function MedicationMonitor() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ enabled: false }),
     });
-    if (response.ok) setReminders((current) => current.filter((item) => item.scheduleId !== reminder.scheduleId));
+    if (!response.ok) {
+      setError((await response.json()).error);
+      return;
+    }
+    setError("");
+    setReminders((current) => current.filter((item) => item.scheduleId !== reminder.scheduleId));
   }
 
   const reminder = reminders[0];
   return (
     <>
+      {error && !reminder && <p className="profile-note" role="alert">{error}</p>}
       {!armed && (
         <button className="medication-arm" type="button" onClick={armAlarms}>
           <BellRing aria-hidden="true" size={18} /> Arm medication alarms
@@ -133,6 +157,7 @@ export function MedicationMonitor() {
             Take {reminder.medication.displayName}
           </h2>
           <p>{reminder.medication.dosageText}</p>
+          {error && <p role="alert">{error}</p>}
           <p>
             {reminder.severity === 3
               ? "Critical: this dose is still unanswered after one hour."

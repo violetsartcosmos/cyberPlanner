@@ -1,4 +1,5 @@
-from datetime import date, datetime
+from contextlib import nullcontext
+from datetime import date, datetime, timezone
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -7,7 +8,7 @@ from fastapi.testclient import TestClient
 from app.main import app
 from app.database import get_connection
 from app.google_calendar import create_google_calendar_event, get_google_calendar_client
-from app.medications import create_schedule, medication_recurrence_rule
+from app.medications import create_medication_reminders, medication_recurrence_rule
 from app.session import require_sign_in
 
 
@@ -47,18 +48,24 @@ def test_medication_skeleton_preserves_every_node_route():
     assert expected_routes <= actual_routes
 
 
-def test_medication_skeleton_reports_unimplemented_parity():
+def test_list_medications_returns_stored_rows():
+    class FakeConnection:
+        def execute(self, query):
+            return self
+
+        def fetchall(self):
+            return [{"id": "medication-id", "schedules": []}]
+
     app.dependency_overrides[require_sign_in] = signed_in_email
+    app.dependency_overrides[get_connection] = lambda: FakeConnection()
     try:
         response = TestClient(app).get("/api/medications")
     finally:
         app.dependency_overrides.clear()
 
-    assert response.status_code == 501
+    assert response.status_code == 200
     assert response.headers["cache-control"] == "no-store"
-    assert response.json() == {
-        "error": "Medication parity is not implemented."
-    }
+    assert response.json() == [{"id": "medication-id", "schedules": []}]
 
 
 @pytest.mark.parametrize(
@@ -66,7 +73,7 @@ def test_medication_skeleton_reports_unimplemented_parity():
     [
         ("daily", None, [], "RRULE:FREQ=DAILY"),
         ("every_other_day", None, [], "RRULE:FREQ=DAILY;INTERVAL=2"),
-        ("weekly", None, [0, 2, 6], "RRULE:FREQ=WEEKLY;BYDAY=MO,WE,SU"),
+        ("weekly", None, [0, 2, 6], "RRULE:FREQ=WEEKLY;BYDAY=SU,TU,SA"),
         ("interval", 30, [], "RRULE:FREQ=MINUTELY;INTERVAL=30"),
     ],
 )
@@ -230,6 +237,211 @@ def test_create_schedule_accepts_null_end_date_for_indefinite_recurrence():
     assert connection.statements[1][1]["endDate"] is None
 
 
+@pytest.mark.parametrize(
+    ("frequency", "start_date", "repeat_days", "expected"),
+    [
+        ("daily", date(2026, 3, 7), [], ["2026-03-08T08:30:00+00:00", "2026-03-09T07:30:00+00:00"]),
+        ("every_other_day", date(2026, 3, 6), [], ["2026-03-08T08:30:00+00:00"]),
+        ("weekly", date(2026, 3, 7), [0, 1], ["2026-03-08T08:30:00+00:00", "2026-03-09T07:30:00+00:00"]),
+    ],
+)
+def test_calendar_reminders_follow_local_days_across_clock_change(frequency, start_date, repeat_days, expected):
+    class FakeConnection:
+        def __init__(self):
+            self.inserted = []
+
+        def execute(self, query, parameters=None):
+            if parameters:
+                self.inserted.append(parameters["scheduled_at"].astimezone(timezone.utc).isoformat())
+            return self
+
+        def fetchall(self):
+            return [{
+                "id": "schedule-id", "medication_id": "medication-id",
+                "frequency": frequency, "start_date": start_date, "end_date": date(2026, 3, 9),
+                "local_time": "02:30", "time_zone": "America/Chicago",
+                "interval_minutes": None, "repeat_days": repeat_days, "severity": 1,
+            }]
+
+        def commit(self):
+            pass
+
+    connection = FakeConnection()
+    create_medication_reminders(
+        connection, datetime(2026, 3, 8, 8, 30, tzinfo=timezone.utc),
+        datetime(2026, 3, 9, 7, 30, tzinfo=timezone.utc),
+    )
+    assert connection.inserted == expected
+
+
+def test_old_interval_reminders_keep_their_anchor_and_include_window_boundaries():
+    class FakeConnection:
+        def __init__(self):
+            self.inserted = []
+
+        def execute(self, query, parameters=None):
+            if parameters:
+                self.inserted.append(parameters["scheduled_at"])
+            return self
+
+        def fetchall(self):
+            return [{
+                "id": "schedule-id", "medication_id": "medication-id",
+                "frequency": "interval", "start_date": date(2020, 1, 1), "end_date": None,
+                "local_time": "06:00", "time_zone": "America/Chicago",
+                "interval_minutes": 15, "repeat_days": [], "severity": 1,
+            }]
+
+        def commit(self):
+            pass
+
+    connection = FakeConnection()
+    create_medication_reminders(
+        connection, datetime(2026, 3, 8, 8, 0, tzinfo=timezone.utc),
+        datetime(2026, 3, 8, 8, 30, tzinfo=timezone.utc),
+    )
+    assert connection.inserted == [
+        datetime(2026, 3, 8, 8, 0, tzinfo=timezone.utc),
+        datetime(2026, 3, 8, 8, 15, tzinfo=timezone.utc),
+        datetime(2026, 3, 8, 8, 30, tzinfo=timezone.utc),
+    ]
+
+
+def test_recording_a_dose_acknowledges_the_occurrence_and_decrements_stock():
+    class FakeConnection:
+        def __init__(self):
+            self.statements = []
+
+        def transaction(self):
+            return nullcontext()
+
+        def execute(self, query, parameters):
+            self.statements.append((query, parameters))
+            self.query = query
+            return self
+
+        def fetchone(self):
+            if "FROM medications" in self.query:
+                return {"id": "medication-id"}
+            if "FROM medication_occurrences" in self.query:
+                return {"medication_id": "medication-id"}
+            if "FROM medication_doses" in self.query:
+                return None
+            if "FROM medication_refills" in self.query:
+                return {"units_per_dose": 2}
+            return {"id": "dose-id", "takenAt": datetime(2026, 3, 8, tzinfo=timezone.utc), "quantity": 2}
+
+        def commit(self):
+            pass
+
+    connection = FakeConnection()
+    app.dependency_overrides[require_sign_in] = signed_in_email
+    app.dependency_overrides[get_connection] = lambda: connection
+    try:
+        response = TestClient(app).post(
+            "/api/medications/medication-id/doses", json={"occurrenceId": "occurrence-id"}
+        )
+    finally:
+        app.dependency_overrides.clear()
+    assert response.status_code == 201
+    assert response.json()["quantity"] == 2
+    assert connection.statements[-2][1]["quantity"] == 2
+    assert connection.statements[-1][1]["id"] == "occurrence-id"
+
+
+def test_recording_an_existing_dose_does_not_change_stock():
+    class FakeConnection:
+        def __init__(self):
+            self.statements = []
+
+        def transaction(self):
+            return nullcontext()
+
+        def execute(self, query, parameters):
+            self.statements.append(query)
+            self.query = query
+            return self
+
+        def fetchone(self):
+            if "FROM medication_occurrences" in self.query:
+                return {"medication_id": "medication-id"}
+            return {"id": "existing-id"}
+
+    connection = FakeConnection()
+    app.dependency_overrides[require_sign_in] = signed_in_email
+    app.dependency_overrides[get_connection] = lambda: connection
+    try:
+        response = TestClient(app).post(
+            "/api/medications/medication-id/doses", json={"occurrenceId": "occurrence-id"}
+        )
+    finally:
+        app.dependency_overrides.clear()
+    assert response.status_code == 409
+    assert not any("UPDATE medication_refills" in query for query in connection.statements)
+
+
+def test_worker_sends_critical_email_only_once(monkeypatch):
+    from app import medication_worker
+    from app.auth import AuthConfiguration
+
+    reminder = {
+        "id": "occurrence-id",
+        "scheduledAt": datetime(2026, 1, 1, tzinfo=timezone.utc),
+        "nextCheckAt": datetime(2026, 1, 1, tzinfo=timezone.utc),
+        "severity": 3,
+        "medication": {"displayName": "Medication", "dosageText": "10 mg"},
+        "schedule": {"recheckMinutes": 15},
+    }
+
+    class FakeConnection:
+        def __init__(self):
+            self.delivery = None
+
+        def execute(self, query, parameters):
+            if "INSERT INTO medication_deliveries" in query:
+                self.delivery = parameters
+            return self
+
+        def fetchone(self):
+            return self.delivery
+
+        def commit(self):
+            pass
+
+    class FakeGmail:
+        def __init__(self):
+            self.sent = []
+
+        def users(self):
+            return self
+
+        def messages(self):
+            return self
+
+        def send(self, **parameters):
+            self.sent.append(parameters)
+            return self
+
+        def execute(self):
+            return {"id": "message-id"}
+
+    connection = FakeConnection()
+    gmail = FakeGmail()
+    monkeypatch.setattr(medication_worker, "get_connection", lambda: (item for item in [connection]))
+    monkeypatch.setattr(medication_worker, "list_reminders", lambda response, connection: [reminder])
+    monkeypatch.setattr(medication_worker, "get_google_credentials", lambda connection, scopes: object())
+    monkeypatch.setattr(medication_worker, "build", lambda *args, **kwargs: gmail)
+    monkeypatch.setattr(
+        medication_worker, "get_auth_configuration",
+        lambda: AuthConfiguration("client", "secret", "callback", "planner@example.test", b"x" * 32),
+    )
+    monkeypatch.setenv("MEDICATION_SMS_EMAIL", "555@example.test")
+    assert medication_worker.check_medication_reminders() == 1
+    assert medication_worker.check_medication_reminders() == 1
+    assert len(gmail.sent) == 1
+    assert connection.delivery["external_id"] == "message-id"
+
+
 def test_google_calendar_client_uses_the_saved_refresh_token(monkeypatch):
     from app import google_calendar
     from app.auth import AuthConfiguration
@@ -342,7 +554,7 @@ def test_mirror_google_schedule_creates_event_and_saves_id(monkeypatch):
     schedule = {
         "id": "schedule-id",
         "start_date": date(2026, 3, 8),
-        "local_time": datetime.strptime("02:30", "%H:%M").time(),
+        "local_time": "02:30",
         "time_zone": "America/Chicago",
         "frequency": "daily",
         "interval_minutes": None,
@@ -419,7 +631,7 @@ def test_mirror_google_schedule_allows_indefinite_recurrence(monkeypatch):
     schedule = {
         "id": "schedule-id",
         "start_date": date(2026, 12, 5),
-        "local_time": datetime.strptime("06:00", "%H:%M").time(),
+        "local_time": "06:00",
         "time_zone": "America/Chicago",
         "frequency": "daily",
         "interval_minutes": None,

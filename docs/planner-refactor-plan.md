@@ -739,6 +739,10 @@ carrier-provided email-to-SMS address for the phone. The critical Gmail message
 then goes to both the configured Google email and that SMS gateway. Confirm the
 gateway using a test email before relying on it.
 
+For the Python backend, run `python -m app.medication_worker` from `cyberServer`
+instead of the Node worker. Reconnect Google with the Python backend after adding
+the Gmail send permission. Run only one medication worker at a time.
+
 ##### 6d.11. Session shell and authentication
 
 - [ ] Implement `GET /api/session` in `cyberServer/app/session.py` and

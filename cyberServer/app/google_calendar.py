@@ -12,10 +12,11 @@ from app.google_connection import read_google_connection
 router = APIRouter(prefix="/api/calendar", tags=["calendar"])
 
 
-# Build an authenticated Calendar API client from the saved Google connection.
+# Load credentials for an authenticated Google API from the saved connection.
 # @param connection - The database connection containing the saved refresh token.
-# @returns The authenticated Google Calendar API v3 service.
-def get_google_calendar_client(connection: psycopg.Connection) -> Resource:
+# @param scopes - Google permissions needed by the API.
+# @returns The authenticated Google credentials.
+def get_google_credentials(connection: psycopg.Connection, scopes: list[str]) -> Credentials:
     configuration = get_auth_configuration()
     google_connection = read_google_connection(connection)
     if not google_connection:
@@ -26,7 +27,7 @@ def get_google_calendar_client(connection: psycopg.Connection) -> Resource:
             "Sign in again."
         )
 
-    credentials = Credentials(
+    return Credentials(
         token=None,
         refresh_token=decrypt_refresh_token(
             str(google_connection["encrypted_refresh_token"])
@@ -34,9 +35,19 @@ def get_google_calendar_client(connection: psycopg.Connection) -> Resource:
         token_uri="https://oauth2.googleapis.com/token",
         client_id=configuration.client_id,
         client_secret=configuration.client_secret,
-        scopes=["https://www.googleapis.com/auth/calendar.events"],
+        scopes=scopes,
     )
-    return build("calendar", "v3", credentials=credentials, cache_discovery=False)
+
+
+# Build an authenticated Calendar API client from the saved Google connection.
+# @param connection - The database connection containing the saved refresh token.
+# @returns The authenticated Google Calendar API v3 service.
+def get_google_calendar_client(connection: psycopg.Connection) -> Resource:
+    return build(
+        "calendar", "v3",
+        credentials=get_google_credentials(connection, ["https://www.googleapis.com/auth/calendar.events"]),
+        cache_discovery=False,
+    )
 
 
 # Create a recurring medication reminder in the authenticated user's calendar.

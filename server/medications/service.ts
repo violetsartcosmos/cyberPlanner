@@ -1,10 +1,7 @@
 import type { MedicationSchedule, Prisma } from "../generated/prisma/client";
 import { Temporal } from "@js-temporal/polyfill";
 import { Recurrence, type RecurrenceWeekdayToken } from "@rrulenet/recurrence";
-import {
-  isMedicationScheduleFrequency,
-  type MedicationScheduleInput,
-} from "../../shared/planner/medications";
+import type { MedicationScheduleInput } from "../../shared/planner/medications";
 import { medicationRecurrenceRule } from "./calendar";
 import { getDatabase, serializableTransaction } from "../db/client";
 import { getGoogleCalendarClient } from "../google/service";
@@ -123,13 +120,15 @@ export function medicationSeverity(
 /**
  * Read and escalate unanswered medication reminders.
  * @param now - Current worker time.
+ * @param dueChecksOnly - Whether to limit results to reminders ready for a worker check.
  * @returns Occurrences ready for browser, email, and persistent alert delivery.
  */
-export async function getDueMedicationReminders(now = new Date()) {
+export async function getDueMedicationReminders(now = new Date(), dueChecksOnly = true) {
   return getDatabase().medicationOccurrence.findMany({
     where: {
       acknowledgedAt: null,
-      nextCheckAt: { lte: now },
+      scheduledAt: { lte: now },
+      ...(dueChecksOnly ? { nextCheckAt: { lte: now } } : {}),
       OR: [{ snoozedUntil: null }, { snoozedUntil: { lte: now } }],
       medication: { active: true },
       schedule: { enabled: true },
@@ -148,7 +147,9 @@ export async function getDueMedicationReminders(now = new Date()) {
         occurrence.scheduledAt,
         now,
       ),
-    }))
+    })).sort((first, second) =>
+      second.severity - first.severity || first.scheduledAt.getTime() - second.scheduledAt.getTime()
+    )
   );
 }
 
@@ -300,9 +301,6 @@ export async function mirrorMedicationSchedule(scheduleId: string) {
   if (!schedule) throw new Error("That medication alarm no longer exists.");
   if (!schedule.enabled || schedule.medication.reviewRequired) {
     throw new Error("Review and enable this medication alarm before mirroring it.");
-  }
-  if (!isMedicationScheduleFrequency(schedule.frequency)) {
-    throw new Error("The medication alarm has an invalid frequency.");
   }
   const startTime = new Date(dateInTimeZone(
     schedule.startDate, schedule.localTime, schedule.timeZone,

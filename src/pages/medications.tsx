@@ -1,5 +1,6 @@
 import { useFetcher, useLoaderData } from "react-router";
 import { useState } from "react";
+import { Temporal } from "@js-temporal/polyfill";
 import type { Medication } from "../../shared/planner/medications";
 import {
   createMedicationScheduleAction,
@@ -47,7 +48,7 @@ export default function MedicationsPage() {
 function MedicationCard({ medication }: { medication: Medication }) {
   const reviewFetcher = useFetcher<typeof medicationAction>();
   const scheduleFetcher = useFetcher<typeof createMedicationScheduleAction>();
-  const scheduleStartDate = new Date().toISOString().slice(0, 10);
+  const scheduleStartDate = Temporal.Now.zonedDateTimeISO("America/Chicago").toPlainDate().toString();
   const [repeatIndefinitely, setRepeatIndefinitely] = useState(false);
   return (
     <section className={`medication-card ${medication.critical ? "critical" : ""}`}>
@@ -202,6 +203,11 @@ function MedicationScheduleRow({ schedule }: {
       <button className="planner-button" type="submit">
         {schedule.enabled ? "Disable" : "Enable"}
       </button>
+      {fetcher.data && fetcher.data.status >= 400 && (
+        <p className="profile-note" role="alert">
+          {fetcher.data.error ?? "Could not update medication schedule."}
+        </p>
+      )}
     </fetcher.Form>
   );
 }

@@ -8,6 +8,24 @@
 - Keep essential business rules, such as awarding points only once, intact.
 - Put one-off logic in the relevant route or action instead of creating reusable helpers for it.
 - Avoid unnecessary fallbacks, defensive wrappers, and redundant error handling.
+- Preserve the structure the user proposes when fixing their code. Avoid nested
+  ternaries, unnecessary intermediate variables, extra loops, and wrapper functions
+  that make the intended flow harder to follow.
+- Organize code around the task's intended flow, not speculative edge cases or
+  implementation machinery. Make necessary decisions visible where they belong.
+- Avoid aliases used only once or twice and repeated conversions between forms of
+  the same value when they do not make the code clearer.
+- For schedule generation, keep one schedule loop and one occurrence loop; avoid
+  recursion and separate loops or helpers for each frequency.
+- Before implementing date, time-zone, or recurrence logic manually, check what
+  libraries already handle and consider alternatives that simplify the whole flow.
+  Let the library apply time-zone changes and recurrence bounds instead of wrapping
+  it in redundant checks or special cases. Use it to replace manual logic, not
+  merely wrap that logic. Verify its behavior and limitations.
+- Confirm which values the database actually guarantees, and enforce required
+  constraints there rather than adding redundant application checks.
+- Review the result against the user's structural and readability requirements;
+  passing tests alone does not establish that the requested design was followed.
 - Keep route implementations simple and easy to scan. Prefer the existing direct
   read/update/return flow over extra helpers, abstraction, or retry machinery
   that is not needed for the behavior being implemented.
@@ -38,7 +56,8 @@
 - For HTTP handlers, describe the operation, request inputs, and response
   output. Keep storage details and failure cases out of the purpose summary.
 - Add inline comments only when needed to explain non-obvious logic; do not
-  narrate individual statements.
+  narrate individual statements. Explain the context and use a concrete example
+  when it makes a decision or algorithm easier to understand.
 - Give the user Bash commands rather than PowerShell commands.
 - Database integration test commands load `TEST_DATABASE_URL` from the ignored
   `.env` file. Never print credentials or run write tests against the app

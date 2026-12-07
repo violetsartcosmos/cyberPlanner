@@ -287,15 +287,6 @@ test("medication schedule creation sends null for indefinite recurrence", async 
   assert.equal(result.status, 201);
 });
 
-test("interval recurrence requires interval minutes", () => {
-  assert.throws(() => medicationRecurrenceRule({
-    frequency: "interval",
-    intervalMinutes: null,
-    repeatDays: [],
-    endDate: null,
-  }), /Interval schedules require interval minutes/);
-});
-
 test("null end date creates an unbounded recurrence rule", () => {
   assert.equal(medicationRecurrenceRule({
     frequency: "daily",

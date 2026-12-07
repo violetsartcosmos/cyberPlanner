@@ -146,7 +146,7 @@ medicationRoutes.get("/reminders", noStore, requireSignIn, async (context) => {
       new Date(now.getTime() - 24 * 60 * 60_000),
       new Date(now.getTime() + 48 * 60 * 60_000),
     );
-    return context.json(await getDueMedicationReminders(now));
+    return context.json(await getDueMedicationReminders(now, false));
   } catch (error) {
     return reportServerError(context, error, "Could not load medication reminders.");
   }
