@@ -33,6 +33,7 @@
     "@mantine/hooks": "^8.3.18",
     "@prisma/adapter-pg": "^7.0.0",
     "@prisma/client": "^7.0.0",
+    "@rrulenet/recurrence": "^0.2.4",
     "bootstrap": "^5.3.9",
     "dotenv": "^18.0.10",
     "epubjs": "^0.3.93",

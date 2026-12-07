@@ -1,5 +1,6 @@
-import type { Prisma } from "../generated/prisma/client";
+import type { MedicationSchedule, Prisma } from "../generated/prisma/client";
 import { Temporal } from "@js-temporal/polyfill";
+import { Recurrence, type RecurrenceWeekdayToken } from "@rrulenet/recurrence";
 import {
   isMedicationScheduleFrequency,
   type MedicationScheduleInput,
@@ -10,105 +11,75 @@ import { getGoogleCalendarClient } from "../google/service";
 
 const minute = 60_000;
 const criticalMinute = 60;
-
-type MedicationSchedule = Prisma.MedicationScheduleGetPayload<{
-  include: { medication: { select: { active: true; reviewRequired: true } } };
-}>;
+const weekdays: RecurrenceWeekdayToken[] = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
 
 export type { MedicationScheduleInput } from "../../shared/planner/medications";
 
 /**
- * Find the calendar date for a date and time in a specific time zone.
- * @param value - Date and time to check.
- * @param timeZone - Time zone to use when reading the date.
- * @returns The year, month, and day in that time zone.
+ * Interpret a stored schedule date and clock time in its time zone.
+ * @param value - Schedule date stored as midnight UTC.
+ * @param localTime - Reminder time on the local clock.
+ * @param timeZone - Time zone for the reminder.
+ * @returns The scheduled date and time in that time zone.
  */
-function dateInTimeZone(value: Date, timeZone: string) {
-  return Temporal.Instant.fromEpochMilliseconds(value.getTime())
-    .toZonedDateTimeISO(timeZone)
-    .toPlainDate();
+function dateInTimeZone(value: Date, localTime: string, timeZone: string) {
+  // Keep the UTC date stored in the database, then apply the schedule's local time and time zone.
+  return Temporal.ZonedDateTime.from(`${value.toISOString().slice(0, 10)}T${localTime}[${timeZone}]`);
 }
 
 /**
- * Turn a schedule's date and local time into a JavaScript date.
- * @param date - Day of the reminder.
- * @param localTime - Time shown on the clock for the reminder.
- * @param timeZone - Time zone where that clock time applies.
- * @returns The reminder's date and time, ready to compare or save.
- */
-function localTimeToDate(date: Temporal.PlainDate, localTime: string, timeZone: string) {
-  // In Chicago, when clocks skip 2:30 AM, Temporal uses 3:30 AM. For repeated times, it uses the first.
-  const scheduledTime = Temporal.ZonedDateTime.from(`${date}T${localTime}[${timeZone}]`);
-  return new Date(scheduledTime.epochMilliseconds);
-}
-
-/**
- * Determine whether a weekly schedule applies to a calendar date.
- * @param date - Calendar date to check.
- * @param repeatDays - Selected weekdays, with Monday as 0 and Sunday as 6.
- * @returns Whether the schedule applies on that date.
- */
-function appliesToDay(date: Temporal.PlainDate, repeatDays: number[]) {
-  // Temporal numbers Monday as 1, but repeatDays stores Monday as 0.
-  // Subtract 1 so the weekday matches the numbers saved in repeatDays.
-  const weekday = date.dayOfWeek - 1;
-  return repeatDays.includes(weekday);
-}
-
-/**
- * Find the reminder times for one medication schedule.
- * @param schedule - The medication schedule and whether the medication is active.
+ * Build occurrence rows for medication schedules.
+ * @param schedules - Schedules already filtered for active, reviewed medications.
  * @param from - Earliest date and time to include.
  * @param until - Latest date and time to include.
- * @returns Reminder dates and times between from and until, including both boundaries.
+ * @returns Occurrence rows ready for bulk database insertion.
  */
-export function medicationTimes(schedule: MedicationSchedule, from: Date, until: Date) {
-  if (!schedule.medication.active || schedule.medication.reviewRequired || !schedule.enabled) {
-    return [];
-  }
-  // Prisma reads a saved date such as January 2 as midnight UTC.
-  // Reading that time in Chicago would give January 1, so use UTC to keep the saved date.
-  const startDate = dateInTimeZone(schedule.startDate, "UTC");
-  const endDate = schedule.endDate ? dateInTimeZone(schedule.endDate, "UTC") : null;
-  if (schedule.frequency === "interval") {
-    if (!schedule.intervalMinutes) return [];
-    // Intervals count actual minutes between reminders, even when daylight saving changes the clock.
-    const firstReminder = localTimeToDate(startDate, schedule.localTime, schedule.timeZone);
-    const firstReminderTime = Temporal.Instant.fromEpochMilliseconds(firstReminder.getTime());
-    const requestedStart = Temporal.Instant.fromEpochMilliseconds(from.getTime());
-    const elapsedMinutes = firstReminderTime.until(requestedStart).total("minutes");
-    // For a 9:00 start repeating every 10 minutes, a range starting at 9:05 begins with 9:10.
-    let intervalsFromStart = Math.ceil(elapsedMinutes / schedule.intervalMinutes);
-    // A range starting before the schedule gives a negative count.
-    // Use 0 so we start with the first reminder instead of creating earlier ones.
-    if (intervalsFromStart < 0) intervalsFromStart = 0;
-    const times: Date[] = [];
-    for (
-      let scheduledAt = firstReminderTime.add({ minutes: intervalsFromStart * schedule.intervalMinutes });
-      scheduledAt.epochMilliseconds <= until.getTime();
-      scheduledAt = scheduledAt.add({ minutes: schedule.intervalMinutes })
-    ) {
-      times.push(new Date(scheduledAt.epochMilliseconds));
-    }
-    return times;
-  }
+export function medicationTimes(schedules: MedicationSchedule[], from: Date, until: Date) {
+  const occurrences: Prisma.MedicationOccurrenceCreateManyInput[] = [];
 
-  const firstDate = dateInTimeZone(from, schedule.timeZone);
-  const lastDate = dateInTimeZone(until, schedule.timeZone);
-  const times: Date[] = [];
-  for (let date = firstDate; Temporal.PlainDate.compare(date, lastDate) <= 0; date = date.add({ days: 1 })) {
-    if (Temporal.PlainDate.compare(date, startDate) < 0) continue;
-    if (endDate && Temporal.PlainDate.compare(date, endDate) > 0) continue;
-    // For every other day, keep day 0 (the start date), day 2, day 4, and so on.
-    if (
-      schedule.frequency === "every_other_day"
-      && startDate.until(date).days % 2 !== 0
-    ) continue;
-    if (schedule.frequency === "weekly" && !appliesToDay(date, schedule.repeatDays)) continue;
-    const scheduledAt = localTimeToDate(date, schedule.localTime, schedule.timeZone);
-    if (scheduledAt >= from && scheduledAt <= until) times.push(scheduledAt);
+  // Process each schedule and add its reminders to the same list.
+  for (const schedule of schedules) {
+    let recurrence;
+    if (schedule.frequency === "interval") {
+      // Repeat after the specified number of minutes.
+      recurrence = Recurrence.elapsed({
+        start: dateInTimeZone(schedule.startDate, schedule.localTime, schedule.timeZone),
+        until: schedule.endDate
+          ? dateInTimeZone(schedule.endDate, schedule.localTime, schedule.timeZone)
+          : undefined,
+        every: `PT${schedule.intervalMinutes}M`,
+      });
+    } else {
+      // Daily and weekly schedules repeat on calendar days at the saved local time.
+      recurrence = Recurrence.rule({
+        start: dateInTimeZone(schedule.startDate, schedule.localTime, schedule.timeZone),
+        until: schedule.endDate
+          ? dateInTimeZone(schedule.endDate, schedule.localTime, schedule.timeZone)
+          : undefined,
+        tzid: schedule.timeZone,
+        freq: schedule.frequency === "weekly" ? "WEEKLY" : "DAILY",
+        // Every other day uses a daily rule that advances two days at a time.
+        interval: schedule.frequency === "every_other_day" ? 2 : 1,
+        // The saved weekday numbers index the library's Sunday-first weekday codes.
+        byDay: schedule.frequency === "weekly"
+          ? schedule.repeatDays.map((weekday) => weekdays[weekday])
+          : undefined,
+      });
+    }
+
+    // Add each reminder between from and until, including reminders exactly on either boundary.
+    for (const occurrence of recurrence.between(from, until, true)) {
+      occurrences.push({
+        medicationId: schedule.medicationId,
+        scheduleId: schedule.id,
+        scheduledAt: new Date(occurrence.epochMilliseconds),
+        severity: schedule.severity,
+        // The first check is due when the reminder is scheduled.
+        nextCheckAt: new Date(occurrence.epochMilliseconds),
+      });
+    }
   }
-  return times;
+  return occurrences;
 }
 
 /**
@@ -120,20 +91,11 @@ export function medicationTimes(schedule: MedicationSchedule, from: Date, until:
 export async function materializeMedicationOccurrences(from: Date, until: Date) {
   const schedules = await getDatabase().medicationSchedule.findMany({
     where: { enabled: true, medication: { active: true, reviewRequired: false } },
-    include: { medication: { select: { active: true, reviewRequired: true } } },
   });
-  const occurrences = schedules.flatMap((schedule) =>
-    medicationTimes(schedule, from, until).map((scheduledAt) => ({
-      medicationId: schedule.medicationId,
-      scheduleId: schedule.id,
-      scheduledAt,
-      severity: schedule.severity,
-      nextCheckAt: scheduledAt,
-    }))
-  );
-  if (!occurrences.length) return 0;
+
   const result = await getDatabase().medicationOccurrence.createMany({
-    data: occurrences, skipDuplicates: true,
+    data: medicationTimes(schedules, from, until),
+    skipDuplicates: true,
   });
   return result.count;
 }
@@ -342,11 +304,9 @@ export async function mirrorMedicationSchedule(scheduleId: string) {
   if (!isMedicationScheduleFrequency(schedule.frequency)) {
     throw new Error("The medication alarm has an invalid frequency.");
   }
-  const startTime = localTimeToDate(
-    dateInTimeZone(schedule.startDate, "UTC"),
-    schedule.localTime,
-    schedule.timeZone,
-  );
+  const startTime = new Date(dateInTimeZone(
+    schedule.startDate, schedule.localTime, schedule.timeZone,
+  ).epochMilliseconds);
   const recurrence = medicationRecurrenceRule({
     frequency: schedule.frequency,
     intervalMinutes: schedule.intervalMinutes,

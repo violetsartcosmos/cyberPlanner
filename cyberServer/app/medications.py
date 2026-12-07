@@ -1,7 +1,8 @@
 from datetime import date, datetime, timezone
 from uuid import uuid4
 from zoneinfo import ZoneInfo
-
+from fastapi import APIRouter, Depends, Response, HTTPException
+from datetime import timedelta
 from fastapi import APIRouter, Body, Depends, HTTPException, Response
 
 import psycopg
@@ -443,7 +444,22 @@ def mirror_google_schedule(
         "message": "Google Calendar medication reminders created.",
     }
 
-
+def createMedicationReminder(connection: psycopg.Connection, from_date: date, to_date: date) -> None:
+    connection.execute(
+        """
+        INSERT INTO medication_reminders (medication_schedule_id, created_at)
+        SELECT id, NOW()
+        FROM medication_schedules
+        JOIN medications ON medication_schedules.medication_id = medications.id
+        WHERE enabled = true
+          AND medications.review_required = false
+          AND medication_schedules.active = true
+          AND start_date <= %(to_date)s
+          AND (end_date IS NULL OR end_date >= %(from_date)s)
+        """,
+        {"from_date": from_date, "to_date": to_date}
+    )
+    connection.commit()
 
 # List due medication occurrences.
 # @param response - The HTTP response receiving cache controls.
@@ -452,9 +468,11 @@ def mirror_google_schedule(
 def list_reminders(
     response: Response,
     _email: str = Depends(require_sign_in),
+    connection: psycopg.Connection = Depends(get_connection),
 ) -> list[dict[str, object]]:
-    no_store(response)
-    medication_not_implemented()
+    createMedicationReminder(connection, date.today() - timedelta(days=1), date.today() + timedelta(days=2))
+    return list_due_medication_occurrences(connection)
+    
 
 
 # Record that one medication dose was taken.

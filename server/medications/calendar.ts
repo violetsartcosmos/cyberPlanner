@@ -1,6 +1,4 @@
 import type { MedicationScheduleFrequency } from "../../shared/planner/medications";
-import { weekdayDefinition } from "../../shared/planner/weekdays";
-
 type MedicationRecurrence = {
   frequency: MedicationScheduleFrequency;
   intervalMinutes: number | null;
@@ -16,12 +14,15 @@ export function medicationRecurrenceRule(schedule: MedicationRecurrence): string
   if (schedule.frequency === "interval" && schedule.intervalMinutes === null) {
     throw new Error("Interval schedules require interval minutes.");
   }
+  const recurrenceCodes = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
   let recurrence = schedule.frequency === "daily"
     ? "RRULE:FREQ=DAILY"
     : schedule.frequency === "every_other_day"
       ? "RRULE:FREQ=DAILY;INTERVAL=2"
       : schedule.frequency === "weekly"
-        ? `RRULE:FREQ=WEEKLY;BYDAY=${schedule.repeatDays.map((day) => weekdayDefinition(day).recurrenceCode).join(",")}`
+        ? `RRULE:FREQ=WEEKLY;BYDAY=${schedule.repeatDays.map((day) =>
+          recurrenceCodes[day] ?? ""
+        ).filter(Boolean).join(",")}`
         : `RRULE:FREQ=MINUTELY;INTERVAL=${schedule.intervalMinutes}`;
   if (schedule.endDate) {
     recurrence += `;UNTIL=${schedule.endDate.toISOString().slice(0, 10).replaceAll("-", "")}T235959Z`;

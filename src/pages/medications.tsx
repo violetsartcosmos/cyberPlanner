@@ -1,13 +1,22 @@
 import { useFetcher, useLoaderData } from "react-router";
 import { useState } from "react";
 import type { Medication } from "../../shared/planner/medications";
-import { weekdayDefinitions } from "../../shared/planner/weekdays";
 import {
   createMedicationScheduleAction,
   medicationAction,
   medicationScheduleAction,
   medicationsLoader,
 } from "@/features/medications/services/medication-route";
+
+const medicationWeekdays = [
+  { value: 0, label: "S" },
+  { value: 1, label: "M" },
+  { value: 2, label: "T" },
+  { value: 3, label: "W" },
+  { value: 4, label: "T" },
+  { value: 5, label: "F" },
+  { value: 6, label: "S" },
+] as const;
 
 /**
  * Render the private medication review and alarm schedule page.
@@ -138,10 +147,10 @@ function MedicationCard({ medication }: { medication: Medication }) {
         </label>
         <fieldset className="medication-weekdays">
           <legend>Weekly days</legend>
-          {weekdayDefinitions.map((weekday, index) => (
-            <label key={weekday.name}>
-              <input type="checkbox" name="repeatDays" value={index} />
-              {weekday.compactLabel}
+          {medicationWeekdays.map((weekday) => (
+            <label key={weekday.value}>
+              <input type="checkbox" name="repeatDays" value={weekday.value} />
+              {weekday.label}
             </label>
           ))}
         </fieldset>
